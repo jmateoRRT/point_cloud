@@ -8,9 +8,13 @@ class FileOperations:
         Filters lines from input file based on z coordinate spacing and writes to output file.
 
         Args:
+
         - filename (str): Input file path and name. If path is not provided, it will read the root path.
+
         - output_file_name (str): Output file name. The path will be the same as input path.
+
         - factor (int): Coordinates between every "n" Z coordinate will be deleted
+
         - z_column_idx: Which column of the input data file the z coordinate is
         """
         # Set default output file name if not provided
@@ -50,34 +54,3 @@ class FileOperations:
 
         print(f'The new data set contains {len(retained_z_values)} profiles. File written: "{output_file_name}"')
 
-    @staticmethod
-    def txt_to_dict(filename):
-        """
-        Reads point data from a .txt file and organizes it into a dictionary.
-
-        Args:
-        - filename (str): Name of the file containing point data.
-
-        Returns:
-        - dict: Dictionary containing organized point data.
-        """
-        # Read the file into a DataFrame with column names
-        df = pd.read_csv(filename, delim_whitespace=True, header=None, names=['x', 'z', 'y'])
-
-        # Initialize an empty dictionary to store data
-        data = {}
-
-        # Iterate over unique 'z' values
-        for z_value in df['z'].unique():
-            # Filter the DataFrame for the current 'z' value
-            z_df = df[df['z'] == z_value]
-
-            # Extract 'x' and 'y' values for the current 'z' value and convert to lists
-            x_values = z_df['x'].tolist()
-            y_values = z_df['y'].tolist()
-
-            # Store the 'x' and 'y' values as arrays in a dictionary
-            data[z_value] = {'x': x_values, 'y': y_values}
-
-        # Return the dictionary containing data for each 'z' coordinate
-        return data
