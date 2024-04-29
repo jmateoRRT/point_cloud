@@ -1,5 +1,6 @@
 import os
-from plotting import Plotter, DataProcessor
+from plotting import Plotter
+from data_processor import DataProcessor
 
 """
 The user must write here default selections or type them accordingly in the command line
@@ -57,8 +58,10 @@ def filter_txt_files():
                    "3. Extract a 2D profile\n")
 
     if choice == "1":  # DOWNSAMPLE
-        factor = int(input("Type a factor of txt_downsampling. [Press enter for default] "))
-        if not factor:
+        factor = input("Type a factor of txt_downsampling. [Press enter for default] ")
+        if factor:
+            factor = int(factor)
+        else:
             factor = None
         FileFiltering.txt_downsampling(filename, None, factor)
 

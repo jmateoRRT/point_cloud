@@ -1,11 +1,10 @@
-import pandas as pd
 
 
 class FileFiltering:
-
     """
     This class provides different methods to filter a .txt file
     """
+
     @staticmethod
     def txt_downsampling(filename="data.txt", output_file_name=None, factor=10, z_column_idx=1):
         """
@@ -58,4 +57,17 @@ class FileFiltering:
                     f_out.write(line)
 
         print(f'The new data set contains {len(retained_z_values)} profiles. File written: "{output_file_name}"')
+
+    @staticmethod
+    def txt_trimming(filename="data.txt"):
+        # TODO write code
+        pass
+
+    @staticmethod
+    def get_mean_profile(filename="data.txt", indices=None):
+        # TODO. This function must return a .csv file containing a profile from certain z coordinates
+        if indices is None:
+            indices = [1]
+        pass
+
 
