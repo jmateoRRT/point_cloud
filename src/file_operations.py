@@ -1,7 +1,11 @@
 import pandas as pd
 
 
-class FileOperations:
+class FileFiltering:
+
+    """
+    This class provides different methods to filter a .txt file
+    """
     @staticmethod
     def txt_downsampling(filename="data.txt", output_file_name=None, factor=10, z_column_idx=1):
         """

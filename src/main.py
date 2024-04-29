@@ -1,6 +1,5 @@
 import os
 from plotting import Plotter, DataProcessor
-from operations import FileOperations
 
 """
 The user must write here default selections or type them accordingly in the command line
@@ -12,7 +11,7 @@ default_input_file_path = "data/raw/"
 
 def main():
     print_menu()
-    choice = input("Enter your choice (1, 2): ")
+    choice = input("Enter your choice (1, 2, 3): ")
 
     if choice == "1":  # FILTER .TXT FILES
         filter_txt_files()
@@ -49,6 +48,7 @@ def print_menu():
 
 
 def filter_txt_files():
+    from file_operations import FileFiltering
     filename = input_filename()
 
     choice = input(f"What do you want to do with {filename}?\n"
@@ -60,8 +60,7 @@ def filter_txt_files():
         factor = int(input("Type a factor of txt_downsampling. [Press enter for default] "))
         if not factor:
             factor = None
-
-        FileOperations.txt_downsampling(filename, None, factor)
+        FileFiltering.txt_downsampling(filename, None, factor)
 
     if choice == 2:
         # TODO: Write code here
