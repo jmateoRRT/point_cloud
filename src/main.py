@@ -14,7 +14,7 @@ def main():
     print_menu()
     choice = input("Enter your choice (1, 2): ")
 
-    if choice == "1":  # EDIT .TXT FILES
+    if choice == "1":  # FILTER .TXT FILES
         filter_txt_files()
     elif choice == "2":
         plot_2d_profiles()
@@ -26,7 +26,8 @@ def main():
 
 def input_filename():
     """
-    This function asks the user a file name to work with
+    This function asks the user to type the name of the file to work with.
+    It will return the complete path of the file, filename
     """
 
     print(f'This script can manage .txt files from "{default_input_file_path}"')
@@ -56,7 +57,7 @@ def filter_txt_files():
                    "3. Extract a 2D profile\n")
 
     if choice == "1":  # DOWNSAMPLE
-        factor = float(input("Type a factor of txt_downsampling. [Press enter for default] "))
+        factor = int(input("Type a factor of txt_downsampling. [Press enter for default] "))
         if not factor:
             factor = None
 

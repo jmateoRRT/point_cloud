@@ -17,6 +17,7 @@ class FileOperations:
 
         - z_column_idx: Which column of the input data file the z coordinate is
         """
+
         # Set default output file name if not provided
 
         if output_file_name is None:
