@@ -4,6 +4,13 @@ from operations import FileOperations
 
 
 def main():
+    """
+    The user must write here default selections or type them accordingly in the command line
+    """
+    default_input_file_name = "data.txt"
+    default_input_file_path = "data/raw/"
+
+
     print("What do you want to do?:")
     print("1. File operations\n"
           "2. Plot graphs")
@@ -12,8 +19,7 @@ def main():
 
     if choice == "1":  # FILE OPERATIONS
         # Write here default inputs
-        default_input_file_name = "data.txt"
-        default_input_file_path = "data/raw/"
+
 
         print(f'This script can manage .txt files from "{default_input_file_path}"')
         input_file_name = input(f'Type the name of the file you want to select. '
@@ -54,6 +60,7 @@ def main():
         Plotter().plot_2d(data, indices)
 
     elif choice == "3":
+        #  TODO write code here
         # Plot 3D Profiles
         filename = "../data/filtered/data_filtered_factor10.txt"
         data = FileOperations().txt_to_dict(filename)
