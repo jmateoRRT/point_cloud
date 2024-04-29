@@ -3,23 +3,23 @@ import pandas as pd
 
 class FileOperations:
     @staticmethod
-    def text_downsampling(input_file_path="data.txt", output_file_path=None, factor=10, z_column_idx=1):
+    def text_downsampling(filename="data.txt", output_file_name=None, factor=10, z_column_idx=1):
         """
         Filters lines from input file based on z coordinate spacing and writes to output file.
 
         Args:
-        - input_file_path (str): Input file name. If path is not provided, it will read the root path.
-        - output_file_path (str): Output file name. If path is not provided, it will write in the same input path.
+        - filename (str): Input file path and name. If path is not provided, it will read the root path.
+        - output_file_name (str): Output file name. The path will be the same as input path.
         - factor (int): Coordinates between every "n" Z coordinate will be deleted
         - z_column_idx: Which column of the input data file the z coordinate is
         """
         # Set default output file name if not provided
 
-        if output_file_path is None:
-            output_file_path = input_file_path.replace('.txt', f'_downsampled_factor{factor}.txt')
+        if output_file_name is None:
+            output_file_name = filename.replace('.txt', f'_downsampled_factor{factor}.txt')
 
         # Read all lines from input file
-        with open(input_file_path, 'r') as f_in:
+        with open(filename, 'r') as f_in:
             lines = f_in.readlines()
 
         # Extract the values of the z column (by default is the 2nd column)
@@ -42,13 +42,13 @@ class FileOperations:
         # retained_z_values = z_values[::factor]
 
         # Write lines with retained z coordinates to the output file
-        with open(input_file_path, 'r') as f_in, open(output_file_path, 'w') as f_out:
+        with open(filename, 'r') as f_in, open(output_file_name, 'w') as f_out:
             for line in f_in:
                 z_coordinate = float(line.split()[z_column_idx])
                 if z_coordinate in retained_z_values:
                     f_out.write(line)
 
-        print(f'The new data set contains {len(retained_z_values)} profiles. File written: "{output_file_path}"')
+        print(f'The new data set contains {len(retained_z_values)} profiles. File written: "{output_file_name}"')
 
     @staticmethod
     def txt_to_dict(filename):
