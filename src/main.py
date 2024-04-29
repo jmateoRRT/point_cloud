@@ -19,13 +19,9 @@ def main():
 
     if choice == "1":  # EDIT .TXT FILES
 
-        print(f'This script can manage .txt files from "{default_input_file_path}"')
-        input_file_name = input(f'Type the name of the file you want to select. '
-                                f'Press enter to choose default "{default_input_file_name}"')
-        if not input_file_name:
-            input_file_name = default_input_file_name
+        filename = input_filename(default_input_file_name, default_input_file_path)
 
-        choice = input(f"What do you want to do with {input_file_name}?\n"
+        choice = input(f"What do you want to do with {filename}?\n"
                        "1. Downsample by a factor of X\n"
                        "2. Trim\n"
                        "3. Extract a 2D profile\n")
@@ -35,7 +31,6 @@ def main():
             if not factor:
                 factor = None
 
-            filename = os.path.join(default_input_file_path, input_file_name)  # We create new filename
             FileOperations.txt_downsampling(filename, None, factor)
 
         if choice == 2:
@@ -47,8 +42,8 @@ def main():
 
 
     elif choice == "2":  # Plot profiles
-        # Plot 2D Profiles
-        filename = "../data/filtered/data_filtered_factor10.txt"
+        filename = input_filename(default_input_file_name, default_input_file_path)
+
         data = FileOperations().txt_to_dict(filename)
         indices = [10, 50, 70]  # Indices of z values to plot
         # TODO choose index
@@ -68,6 +63,20 @@ def main():
 
     else:
         print("Invalid choice. Please enter 1, 2 or 3.")
+
+
+def input_filename(default_input_file_name, default_input_file_path):
+    """ This function asks the user a file name to work with"""
+
+    print(f'This script can manage .txt files from "{default_input_file_path}"')
+    input_file_name = input(f'Type the name of the file you want to select. '
+                            f'Press enter to choose default "{default_input_file_name}"')
+    if not input_file_name:
+        input_file_name = default_input_file_name
+
+    filename = os.path.join(default_input_file_path, input_file_name)  # We create new filename
+
+    return filename
 
 
 if __name__ == "__main__":
