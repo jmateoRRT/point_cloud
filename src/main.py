@@ -37,7 +37,8 @@ def main():
             if not factor:
                 factor = None
 
-            FileOperations.text_downsampling(os.path.join(default_input_file_path, input_file_name), None, factor)
+            filename = os.path.join(default_input_file_path, input_file_name)   # We create new filename
+            FileOperations.text_downsampling(filename, None, factor)
 
         if choice == 2:
             # TODO: Write code here
