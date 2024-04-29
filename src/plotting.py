@@ -1,13 +1,18 @@
+import pandas as pd
 import matplotlib.pyplot as plt
 from mpl_toolkits.mplot3d import Axes3D
 
 
 class DataProcessor:
-    """This class contains all the operations needed to prepare the data that will be plotted"""
+    """
+    This class contains all the operations needed to prepare the data that will be plotted
+    """
+
     @staticmethod
     def txt_to_dict(filename):
         """
-        Reads point data from a .txt file and organizes it into a dictionary.
+        Reads point data from a .txt file and organizes it into a dictionary. Z values will be the keys. It supposes
+        that the columns are ['x', 'z', 'y']
 
         Args:
         - filename (str): Name of the file containing point data.
@@ -17,7 +22,6 @@ class DataProcessor:
         """
         # Read the file into a DataFrame with column names
         df = pd.read_csv(filename, delim_whitespace=True, header=None, names=['x', 'z', 'y'])
-
         # Initialize an empty dictionary to store data
         data = {}
 
@@ -36,6 +40,14 @@ class DataProcessor:
         # Return the dictionary containing data for each 'z' coordinate
         return data
 
+    @staticmethod
+    def get_indices(data):
+        print(f"We are working with a data set containing {len(data)} profiles.")
+        user_input = input("Type the indices of the profiles you want to select, separated by comma")
+        user_input = user_input.split(",")
+        indices = [int(value.strip()) for value in user_input]
+        return indices
+
 
 class Plotter:
 
@@ -45,7 +57,7 @@ class Plotter:
         Plots 3D profiles for specific z value indices.
 
         Args:
-        - data (dict): Dictionary containing organized point data.
+        - data (dict): Dictionary containing organized point data. Obtained by using text_to_dict.
         - indices (list): List of indices corresponding to z values to plot.
         """
         fig = plt.figure(figsize=(10, 6))
