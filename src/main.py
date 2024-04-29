@@ -11,15 +11,13 @@ def main():
     default_input_file_name = "data.txt"
     default_input_file_path = "data/raw/"
 
-
     print("What do you want to do?:")
-    print("1. File operations\n"
+    print("1. Edit .txt files\n"
           "2. Plot graphs")
 
     choice = input("Enter your choice (1, 2): ")
 
-    if choice == "1":  # FILE OPERATIONS
-        # Write here default inputs
+    if choice == "1":  # EDIT .TXT FILES
 
         print(f'This script can manage .txt files from "{default_input_file_path}"')
         input_file_name = input(f'Type the name of the file you want to select. '
@@ -33,12 +31,12 @@ def main():
                        "3. Extract a 2D profile\n")
 
         if choice == "1":  # DOWNSAMPLE
-            factor = input("Type a factor of text_downsampling. [Press enter for default] ")
+            factor = input("Type a factor of txt_downsampling. [Press enter for default] ")
             if not factor:
                 factor = None
 
-            filename = os.path.join(default_input_file_path, input_file_name)   # We create new filename
-            FileOperations.text_downsampling(filename, None, factor)
+            filename = os.path.join(default_input_file_path, input_file_name)  # We create new filename
+            FileOperations.txt_downsampling(filename, None, factor)
 
         if choice == 2:
             # TODO: Write code here

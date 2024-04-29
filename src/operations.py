@@ -3,7 +3,7 @@ import pandas as pd
 
 class FileOperations:
     @staticmethod
-    def text_downsampling(filename="data.txt", output_file_name=None, factor=10, z_column_idx=1):
+    def txt_downsampling(filename="data.txt", output_file_name=None, factor=10, z_column_idx=1):
         """
         Filters lines from input file based on z coordinate spacing and writes to output file.
 
