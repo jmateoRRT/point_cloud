@@ -5,3 +5,8 @@
 
 # TODO merge program with gauss fit
 
+
+Check out
+https://www.simulation.openfields.fr/documentation/CloudComPy/html/
+
+https://tmontaigu.github.io/CloudCompare-PythonRuntime/index.html
