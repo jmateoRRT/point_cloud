@@ -1,6 +1,3 @@
-# TODO convert all code to classes (OOP)
-# TODO Set GitHub
-
 # TODO standardize a format for storing profiles data (JSON or pickle)
 
 # TODO merge program with gauss fit
