@@ -3,7 +3,7 @@ from plotting import Plotter
 
 
 # Write here your desired arguments:
-filename = "data.txt"
+filename = "../data.txt"
 indices = "4,7,15,52,63,90,120,140"
 
 indices = [int(i) for i in indices.split(',')]

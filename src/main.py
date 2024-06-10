@@ -3,6 +3,7 @@ import argparse
 from data_processing import DataProcessor, FileFiltering
 from plotting import Plotter
 
+
 class Main:
     def __init__(self, input_file_path="data/raw/", input_file_name="data.txt"):
         self.input_file_path = input_file_path
