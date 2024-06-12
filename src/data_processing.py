@@ -1,12 +1,13 @@
 import pandas as pd
 import os, logging
+import settings
 
 class DataProcessor:
     """
     This class contains operations needed to prepare the data that will be plotted.
     """
 
-    def __init__(self, dirname="", filename="data.txt", column_names=None):
+    def __init__(self, dirname=settings.dirname, filename=settings.filename, column_names=settings.column_names):
         """
         :param dirname: Directory name where the data file is located (full path)
         :param filename: Name of the data file
@@ -14,8 +15,6 @@ class DataProcessor:
         self.data_z_axis contains a dict of all the profiles along the z-axis
         self.data_y_axis contains a dict of all the profiles along the y-axis
         """
-        if column_names is None:
-            column_names = ['x', 'z', 'y'] # Default value for column names
 
         self.dirname = dirname
         self.filename = filename
@@ -47,10 +46,10 @@ class DataProcessor:
         increment_z = unique_z_sorted[1] - unique_z_sorted[0] if num_unique_z > 1 else 0
 
         # Print or return the information
-        info_str = (
-            [num_unique_x, range_x, increment_x],
-            [num_unique_z, range_z, increment_z]
-        )
+        info_str = {
+            "x": [num_unique_x, range_x, increment_x],
+            "z": [num_unique_z, range_z, increment_z]
+        }
         return info_str
 
 
