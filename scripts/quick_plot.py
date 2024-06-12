@@ -2,14 +2,16 @@ from data_processing import DataProcessor
 from plotting import Plotter
 
 
-"""Write here your desired arguments"""
-filename = "../data.txt"
+"""Write here your settings"""
+dirname = "C:\\Users\\mateo.javier\\PycharmProjects\\Point_cloud_app\\data\\raw\\Sample0"
+filename = "data.txt"
+column_names = ['x', 'z', 'y']
 indices = "4,7,15,52,63,90,120,140"
 
 indices = [int(i) for i in indices.split(',')]
 
 # Initialize classes
-data_processor = DataProcessor(filename)
+data_processor = DataProcessor(dirname, filename, column_names)
 plotter = Plotter()
 
 # Plot 2D
