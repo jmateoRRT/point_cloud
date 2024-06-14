@@ -1,8 +1,10 @@
 import pandas as pd
-import os, logging
+import os
 import settings
+from src import logger
 
-class DataProcessor:
+
+class DataProcessor:#
     """
     This class contains operations needed to prepare the data that will be plotted.
     """
@@ -15,12 +17,17 @@ class DataProcessor:
         self.data_z_axis contains a dict of all the profiles along the z-axis
         self.data_y_axis contains a dict of all the profiles along the y-axis
         """
-
+        logger.info("Initializing DataProcessor class...")
         self.dirname = dirname
         self.filename = filename
         self.full_path = os.path.join(dirname, filename)
         self.df = pd.read_csv(self.full_path, delim_whitespace=True, header=None, names=column_names)
         self.info = self.info()
+        logger.info(f"{self.filename} has been read\n"
+                    f"The x coordinate contains:\n"
+                    f"{self.info['x'][0]} profiles, ranging from {self.info['x'][1]}\n"
+                    f"The z coordinate contains:\n"
+                    f"{self.info['z'][0]} profiles, ranging from {self.info['z'][1]}")
 
         self.data_z_axis = self.create_dict_normal_to_z()
 
@@ -45,13 +52,13 @@ class DataProcessor:
         unique_z_sorted = sorted(self.df['z'].unique())
         increment_z = unique_z_sorted[1] - unique_z_sorted[0] if num_unique_z > 1 else 0
 
-        # Print or return the information
+        # Return the information
         info_str = {
+            "Coordinate": ["N° of profiles in that coordinate","Values range of that coordinate", "Values increment"],
             "x": [num_unique_x, range_x, increment_x],
             "z": [num_unique_z, range_z, increment_z]
         }
         return info_str
-
 
     def create_dict_normal_to_z(self):
         """
@@ -65,7 +72,6 @@ class DataProcessor:
         dict_data = {z: {'x': self.df[self.df['z'] == z]['x'].tolist(), 'y': self.df[self.df['z'] == z]['y'].tolist()}
                      for z in self.df['z'].unique()}
         return dict_data
-
 
     def get_indices(self):
         print(f"We are working with a data set containing {len(self.data)} profiles.")
