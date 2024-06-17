@@ -3,6 +3,17 @@ import os, time
 import settings
 from src import logger
 
+# TODO add feature for plotting (x,y) profiles from a certain z coordinate
+# TODO add feature for plotting (z,y) profiles from a certain x coordinate
+
+# TODO add feature for calculating mean profile using a certain range of profiles, along x axis and along z axis
+
+# TODO add feature for plotting profiles from a certain calculated average
+
+# TODO add feature for writing calculated averages into new txt files
+
+
+
 
 class DataProcessor:
     """
@@ -11,7 +22,7 @@ class DataProcessor:
 
     def __init__(self, dirname=settings.dirname, filename=settings.filename, column_names=settings.column_names):
         """
-        Initialize the DataProcessor class.
+        Initialize the DataProcessor class. If no arguments are given, it will take the data from settings.py
 
         Args:
         - dirname (str): Directory name where the file is located.
@@ -23,22 +34,29 @@ class DataProcessor:
         self.filename = filename
         self.full_path = os.path.join(dirname, filename)
 
-        logger.info(f'Reading data from "{self.full_path}"...')
-        self.df = pd.read_csv(self.full_path, delim_whitespace=True, header=None, names=column_names)
-        self.info = self.info()
+        self.df = self.read_df(column_names)
+        self.profiles_info = self.generate_profiles_info()
+
+        print(self.__repr__())  # Display the information about the profiles in the df
 
         # Uncomment the following lines if needed
         # self.data_z_axis = self.create_dict_normal_to_z()
         # self.data_x_axis = self.create_dict_normal_to_x()
 
-        self.file_filtering = self.FileFiltering(self.full_path, self.info)
+        self.file_filtering = self.FileFiltering(self.full_path, self.profiles_info)
 
-    def info(self):
+    def read_df(self, column_names):
+        logger.info(f'Reading data from "{self.full_path}"...')
+        df = pd.read_csv(self.full_path, delim_whitespace=True, header=None, names=column_names)
+        logger.info(f'Data was correctly read. The shape of the matrix is {df.shape[0]} rows x {df.shape[1]} columns')
+        return df
+
+    def generate_profiles_info(self):
         """
-        Calculate and return information about the data.
+        Calculate and return information about the data frame.
 
         Returns:
-        - dict: Dictionary containing information about x and z coordinates.
+        - dict: Dictionary containing information about x and z coordinates (number of profiles, range and increment)
         """
         # Number of profiles in the x coordinate
         num_profiles_x_axis = self.df['x'].nunique()
@@ -67,10 +85,14 @@ class DataProcessor:
             "x": [num_profiles_x_axis, range_x, increment_x],
             "z": [num_profiles_z_axis, range_z, increment_z]
         }
-        logger.info(f'"{self.filename}" has been read, it contains\n'
-                    f"- {info['x'][0]} profiles in the x coordinate, ranging from {info['x'][1]}, increment {increment_x}\n"
-                    f"- {info['z'][0]} profiles in the z coordinate, ranging from {info['z'][1]}, increment {increment_z}")
+        logger.info(f'Profiles info was correctly generated')
+
         return info
+
+    def __repr__(self):
+        return (f'"{self.filename}" contains\n'
+                f"- {self.profiles_info['x'][0]} profiles in the x coordinate, ranging from {self.profiles_info['x'][1]}, increment {self.profiles_info['x'][2]}\n"
+                f"- {self.profiles_info['z'][0]} profiles in the z coordinate, ranging from {self.profiles_info['z'][1]}, increment {self.profiles_info['z'][2]}")
 
     def create_dict_normal_to_z(self):
         """
@@ -79,7 +101,7 @@ class DataProcessor:
         Returns:
         - dict: Dictionary containing organized point data by z coordinates.
         """
-        logger.info(f"Creating a dict containing each of the {self.info['z'][0]} profiles in the z axis...")
+        logger.info(f"Creating a dict containing each of the {self.profiles_info['z'][0]} profiles in the z axis...")
 
         start_time = time.time()  # Record the start time
 
@@ -98,7 +120,7 @@ class DataProcessor:
         Returns:
         - dict: Dictionary containing organized point data by x coordinates.
         """
-        logger.info(f"Creating a dict containing each of the {self.info['x'][0]} profiles in the x axis...")
+        logger.info(f"Creating a dict containing each of the {self.profiles_info['x'][0]} profiles in the x axis...")
 
         start_time = time.time()  # Record the start time
 
@@ -117,7 +139,7 @@ class DataProcessor:
         Returns:
         - list: List of indices input by the user.
         """
-        print(f"We are working with a data set containing {len(self.data)} profiles.")
+        print(f"We are working with a data set containing {len(self.profiles_info)} profiles.")
         user_input = input("Type the indices of the profiles you want to select, separated by commas: ")
         indices = [int(value.strip()) for value in user_input.split(",")]
         return indices
