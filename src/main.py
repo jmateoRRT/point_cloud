@@ -1,26 +1,21 @@
-# src/main.py
 import settings
-from src.data_processing import DataSet
-from src.plotter import Plotter
+from plotter import Plotter
+from data_processing import DataSet
+import logging
+# Set logging level to WARNING to suppress debug messages from matplotlib
+logging.getLogger().setLevel(logging.INFO)
 
 
 def main():
     # Initialize DataSet instances
-    data1 = DataSet(filename="data_downsampled_factor2.txt")
-    data2 = DataSet(filename="data_downsampled_factor10.txt")
+    data_set1 = DataSet(filename="data.txt")
+    data_set2 = DataSet(filename="data.txt")
 
-    # Get indices from user
-    indices = settings.indices
+    # Plot profiles for a single z coordinate from both datasets
+    Plotter.plot_2d([data_set1], 12.0)
 
-    # Initialize the Plotter with DataSet instances
-    plotter = Plotter(data1, data2)
-
-    # Plotting 2D profiles for selected z values
-    plotter.plot_2d(indices)
-
-    # Plotting 3D profiles for selected z values
-    plotter.plot_3d(indices)
-
+    # Plot profiles for multiple z coordinates
+    Plotter.plot_2d([data_set1], [10.0, 20.0, 30.0])
 
 if __name__ == "__main__":
     main()

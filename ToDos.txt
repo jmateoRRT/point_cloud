@@ -1,6 +1,8 @@
-# TODO standardize a format for storing profiles data (JSON or pickle)
+# TODO standardize a format for storing profiles data (JSON, excel or pickle)
 
-# TODO merge program with gauss fit
+# TODO merge program with gauss fit. Include a class to gather the 2 parameters from the profile
+
+# TODO be able to extract profile + parameters from certain z positions
 
 
 Check out
