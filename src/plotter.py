@@ -1,6 +1,8 @@
 import matplotlib.pyplot as plt
 from typing import List, Union
 import numpy as np
+
+import settings
 from data_processing import DataSet
 
 
@@ -10,7 +12,8 @@ class Plotter:
     """
 
     @staticmethod
-    def plot_2d(data_sets: Union[DataSet, List[DataSet]], z_coords: Union[float, List[float]]):
+    def plot_2d(data_sets: Union[DataSet, List[DataSet]], z_coords: Union[float, List[float]] = settings.z_coords):
+        #TODO personalize for x or z coordinate
         """
         Plot 2D profiles for the specified z coordinates from one or more DataSet instances.
 

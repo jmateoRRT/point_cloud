@@ -115,76 +115,85 @@ class DataSet:
         - dict: Dictionary containing organized point data by x coordinates.
         """
         if self._dict_normal_to_x is None:
-            logger.info(f"Creating a dict containing each of the {self.profiles_info['x'][0]} profiles in the x axis... ("
-                        f"usually at a rate of 1.000 profiles/s")
+            logger.info(
+                f"Creating a dict containing each of the {self.profiles_info['x'][0]} profiles in the x axis... ("
+                f"usually at a rate of 1.000 profiles/s")
             start_time = time.time()  # Record the start time
 
-            self._dict_normal_to_x = {x: {'z': self.df[self.df['x'] == x]['z'].tolist(), 'y': self.df[self.df['x'] == x]['y'].tolist()}
-                         for x in self.df['x'].unique()}
+            self._dict_normal_to_x = {
+                x: {'z': self.df[self.df['x'] == x]['z'].tolist(), 'y': self.df[self.df['x'] == x]['y'].tolist()}
+                for x in self.df['x'].unique()}
 
             elapsed_time = time.time() - start_time  # Calculate the elapsed time
             logger.info(f"Dict of profiles in x axis has been successfully created in {elapsed_time:.2f} seconds")
         return self._dict_normal_to_x
 
-    def write_df_to_txt(self):
-        # TODO method to write current Data set to a txt file
+
+class FileFiltering:
+    """
+    This class provides methods to filter a .txt file and output a filtered file.
+    """
+
+    @staticmethod
+    def downsize_by_intervals(data_set: DataSet, axle: str = "z", interval: float = 1):
+        """
+        Filter the DataFrame from the DataSet and return a new instance of the DataSet class, with the operation performed.
+        The operation is to reduce the number of profiles in the selected axle, by keeping only the profile corresponding to
+        the desired interval or increment in mm. If the given increment does not match a profile coordinate, then use the closest
+        coordinate in descending order. Also, output a new .txt file in the source directory, renamed to *_intervals_of_x.txt.
+
+        Args:
+        - data_set (DataSet): The DataSet instance to filter.
+        - axle (str): The axle to filter by ("x" or "z").
+        - interval (float): The interval or increment in mm.
+
+        Returns:
+        - DataSet: A new DataSet instance with the filtered data.
+        """
+
+        if axle not in ['x', 'z']:
+            raise ValueError("Axle must be 'x' or 'z'.")
+
+        # Get unique values in the specified axle and sort them in descending order
+        unique_values = sorted(data_set.df[axle].unique(), reverse=True)
+
+        # Select values at the specified interval
+        selected_values = [unique_values[0]]
+        for value in unique_values:
+            if selected_values[-1] - value >= interval:
+                selected_values.append(value)
+
+        # Filter the DataFrame to keep only the selected profiles
+        filtered_df = data_set.df[data_set.df[axle].isin(selected_values)]
+
+        # Output the filtered data to a new .txt file
+        output_filename = f"{data_set.filename.replace('.txt', '')}_intervals_of_{axle}.txt"
+        output_path = os.path.join(os.path.dirname(data_set.full_path), output_filename)
+        filtered_df.to_csv(output_path, sep=' ', index=False, header=False)
+        logger.info(f"Filtered data written to {output_path}")
+
+        # Create and return a new DataSet instance with the filtered data
+        new_data_set = DataSet(dirname=os.path.dirname(data_set.full_path), filename=output_filename,
+                               column_names=data_set.df.columns.tolist())
+        return new_data_set
+    @staticmethod
+    def downsize_by_downsampling(data_set: DataSet, factor: int = 10, z_column_idx: int = 1):
+        """
+        """
+        # TODO write code
         pass
 
-    class FileFiltering:
-        """
-        This class provides methods to filter a .txt file and output a filtered file.
-        """
+    @staticmethod
+    def downsize_by_average_profiles(data_set: DataSet, interval: float):
+        # TODO write code
+        pass
 
-        # TODO fix this class. Is it better inside DataSet or not?
+    @staticmethod
+    def downsize_by_trimming():
+        # TODO write code
+        pass
 
-        def __init__(self, full_path: str, info: dict):
-            """
-            Initialize the FileFiltering class.
+    def get_mean_profile(self, indices: list = None):
+        # TODO. This function must return a .csv file containing a profile from certain z coordinates
+        pass
 
-            Args:
-            - full_path (str): Full path of the file to be filtered.
-            - info (dict): Information about the data.
-            """
-            self.full_path = full_path
-            self.info = info
-            logger.info(f"FileFiltering initialized")
-
-        @staticmethod
-        def z_axis_downsampling(output_file_name: str = None, factor: int = 10, z_column_idx: int = 1):
-            """
-            Downsample the data based on z coordinate spacing and write to output file.
-
-            Args:
-            - output_file_name (str, optional): Output file name. Defaults to a modified version of input file name.
-            - factor (int): Coordinates between every "n" Z coordinate will be deleted.
-            - z_column_idx (int): Column index of the z coordinate in the input data file.
-            """
-
-            output_file_name = self.full_path.replace('.txt', f'_downsampled_factor{factor}.txt')
-
-            with open(self.full_path, 'r') as f_in:
-                lines = f_in.readlines()
-
-            z_values = [float(line.split()[z_column_idx]) for line in lines]
-            z_values_unique = sorted(set(z_values))
-
-            print(f"The original data set contains {len(z_values_unique)} profiles in the z direction.\n"
-                  f"We will reduce it by a factor of {factor}...")
-
-            retained_z_values = [value for idx, value in enumerate(z_values_unique) if idx % factor == 0]
-
-            with open(self.full_path, 'r') as f_in, open(output_file_name, 'w') as f_out:
-                for line in f_in:
-                    z_coordinate = float(line.split()[z_column_idx])
-                    if z_coordinate in retained_z_values:
-                        f_out.write(line)
-
-            print(f'The new data set contains {len(retained_z_values)} profiles. File written: "{output_file_name}"')
-
-        def txt_trimming(self):
-            # TODO write code
-            pass
-
-        def get_mean_profile(self, indices: list = None):
-            # TODO. This function must return a .csv file containing a profile from certain z coordinates
-            pass
