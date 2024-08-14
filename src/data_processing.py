@@ -1,24 +1,36 @@
 import pandas as pd
 import os
 import time
-import settings
 from src import logger
+import settings
+from helper_functions import find_closest_value
+import matplotlib.pyplot as plt
 
 
 class DataSet:
     """
-    This class contains operations needed to prepare the data that will be plotted.
+    A class to handle operations for preparing and analyzing point cloud data.
+
+    This class provides functionality to read a dataset from a file, generate profile information
+    based on x and z coordinates, and find the closest coordinate values for analysis.
     """
 
     def __init__(self, dirname: str = settings.dirname, filename: str = settings.filename,
                  column_names: list = settings.column_names):
         """
-        Initialize the DataSet class. If no arguments are given, it will take the data from settings.py.
+        Initialize the DataSet instance and load the data.
+
+        This constructor attempts to load data from the specified file within the given directory.
+        If no arguments are provided, default values from settings.py are used.
 
         Args:
         - dirname (str): Directory name where the file is located.
         - filename (str): Name of the file to be read.
         - column_names (list): List of column names for the data.
+
+        Raises:
+        - FileNotFoundError: If the specified file does not exist.
+        - Exception: If there is an error reading the file.
         """
 
         logger.info("Initializing DataSet class...")
@@ -34,16 +46,40 @@ class DataSet:
             logger.error(f"Error reading the file: {e}")
             raise
 
+        # Generate profile information about the x and z coordinates
         self.profiles_info = self._generate_profiles_info()
 
+        # These dictionaries can be used for further calculations or analysis
         self._dict_normal_to_x = None
         self._dict_normal_to_z = None
 
-        print(self.__repr__())  # Display the information about the profiles in the df
+        # Print a summary of the dataset for quick inspection
+        print(self.__repr__())
 
-        # self.file_filtering = self.FileFiltering(self.full_path, self.profiles_info)
+    def __repr__(self):
+        """
+        Provide a string representation of the DataSet instance, summarizing profile information.
+
+        Returns:
+        - str: A summary of the dataset including the number of profiles and their ranges and increments.
+        """
+        return (f'"{self.filename}" contains\n'
+                f"- {self.profiles_info['x'][0]} profiles in the x coordinate, ranging from {self.profiles_info['x'][1]}, increment {self.profiles_info['x'][2]}\n"
+                f"- {self.profiles_info['z'][0]} profiles in the z coordinate, ranging from {self.profiles_info['z'][1]}, increment {self.profiles_info['z'][2]}")
 
     def _read_df(self, column_names: list) -> pd.DataFrame:
+        """
+        Read the dataset from the file and load it into a pandas DataFrame.
+
+        Args:
+        - column_names (list): List of column names to use for the DataFrame.
+
+        Returns:
+        - pd.DataFrame: A DataFrame containing the loaded data.
+
+        Raises:
+        - Exception: If there is an error during file reading.
+        """
         logger.info(f'Reading data from "{self.full_path}"...')
         df = pd.read_csv(self.full_path, delim_whitespace=True, header=None, names=column_names)
         logger.info(f'Data was correctly read. The shape of the matrix is {df.shape[0]} rows x {df.shape[1]} columns')
@@ -51,10 +87,16 @@ class DataSet:
 
     def _generate_profiles_info(self) -> dict:
         """
-        Calculate and return information about the data frame.
+        Calculate and return information about the x and z coordinates in the dataset.
+
+        This method computes the number of unique profiles along the x and z axes, their ranges,
+        and the increment between consecutive profiles.
 
         Returns:
-        - dict: Dictionary containing information about x and z coordinates (number of profiles, range and increment)
+        - dict: A dictionary containing information about the x and z coordinates, including:
+            - Number of profiles
+            - Range of values (min, max)
+            - Increment between consecutive profiles
         """
         num_profiles_x_axis = self.df['x'].nunique()
         min_x, max_x = self.df['x'].min(), self.df['x'].max()
@@ -72,128 +114,29 @@ class DataSet:
             "x": [num_profiles_x_axis, range_x, increment_x],
             "z": [num_profiles_z_axis, range_z, increment_z]
         }
-        logger.info(f'Profiles info was correctly generated')
-
+        logger.info('Profiles info was correctly generated')
         return info
 
-    def __repr__(self):
-        return (f'"{self.filename}" contains\n'
-                f"- {self.profiles_info['x'][0]} profiles in the x coordinate, ranging from {self.profiles_info['x'][1]}, increment {self.profiles_info['x'][2]}\n"
-                f"- {self.profiles_info['z'][0]} profiles in the z coordinate, ranging from {self.profiles_info['z'][1]}, increment {self.profiles_info['z'][2]}")
-
-    @property
-    def dict_normal_to_z(self):
+    def get_closest_z_value(self, z_coord: float) -> float:
         """
-        Lazy evaluation for creating dict_normal_to_z.
-        Create a dictionary of profiles normal to the z axis.
-
-        Returns:
-        - dict: Dictionary containing organized point data by z coordinates.
-        """
-        if self._dict_normal_to_z is None:
-            logger.info(
-                f"Creating a dict containing each of the {self.profiles_info['z'][0]} profiles in the z axis... ("
-                f"usually at a rate of 1.000 profiles/s")
-
-            start_time = time.time()  # Record the start time
-
-            self._dict_normal_to_z = {
-                z: {'x': self.df[self.df['z'] == z]['x'].tolist(), 'y': self.df[self.df['z'] == z]['y'].tolist()}
-                for z in self.df['z'].unique()}
-            elapsed_time = time.time() - start_time  # Calculate the elapsed time
-
-            logger.info(f"Dict of profiles in z axis has been successfully created in {elapsed_time:.2f} seconds")
-        return self._dict_normal_to_z
-
-    @property
-    def dict_normal_to_x(self):
-        """
-        Lazy evaluation for creating dict_normal_to_x.
-        Create a dictionary of profiles normal to the x axis.
-
-        Returns:
-        - dict: Dictionary containing organized point data by x coordinates.
-        """
-        if self._dict_normal_to_x is None:
-            logger.info(
-                f"Creating a dict containing each of the {self.profiles_info['x'][0]} profiles in the x axis... ("
-                f"usually at a rate of 1.000 profiles/s")
-            start_time = time.time()  # Record the start time
-
-            self._dict_normal_to_x = {
-                x: {'z': self.df[self.df['x'] == x]['z'].tolist(), 'y': self.df[self.df['x'] == x]['y'].tolist()}
-                for x in self.df['x'].unique()}
-
-            elapsed_time = time.time() - start_time  # Calculate the elapsed time
-            logger.info(f"Dict of profiles in x axis has been successfully created in {elapsed_time:.2f} seconds")
-        return self._dict_normal_to_x
-
-
-class FileFiltering:
-    """
-    This class provides methods to filter a .txt file and output a filtered file.
-    """
-
-    @staticmethod
-    def downsize_by_intervals(data_set: DataSet, axle: str = "z", interval: float = 1):
-        """
-        Filter the DataFrame from the DataSet and return a new instance of the DataSet class, with the operation performed.
-        The operation is to reduce the number of profiles in the selected axle, by keeping only the profile corresponding to
-        the desired interval or increment in mm. If the given increment does not match a profile coordinate, then use the closest
-        coordinate in descending order. Also, output a new .txt file in the source directory, renamed to *_intervals_of_x.txt.
+        Find the closest z-coordinate value in the dataset that is less than or equal to the given z_coord.
 
         Args:
-        - data_set (DataSet): The DataSet instance to filter.
-        - axle (str): The axle to filter by ("x" or "z").
-        - interval (float): The interval or increment in mm.
+        - z_coord (float): The z-coordinate to find the closest match for.
 
         Returns:
-        - DataSet: A new DataSet instance with the filtered data.
+        - float: The closest z-coordinate value found in the dataset.
         """
+        return find_closest_value(self.df, z_coord, 'z')
 
-        if axle not in ['x', 'z']:
-            raise ValueError("Axle must be 'x' or 'z'.")
-
-        # Get unique values in the specified axle and sort them in descending order
-        unique_values = sorted(data_set.df[axle].unique(), reverse=True)
-
-        # Select values at the specified interval
-        selected_values = [unique_values[0]]
-        for value in unique_values:
-            if selected_values[-1] - value >= interval:
-                selected_values.append(value)
-
-        # Filter the DataFrame to keep only the selected profiles
-        filtered_df = data_set.df[data_set.df[axle].isin(selected_values)]
-
-        # Output the filtered data to a new .txt file
-        output_filename = f"{data_set.filename.replace('.txt', '')}_intervals_of_{axle}.txt"
-        output_path = os.path.join(os.path.dirname(data_set.full_path), output_filename)
-        filtered_df.to_csv(output_path, sep=' ', index=False, header=False)
-        logger.info(f"Filtered data written to {output_path}")
-
-        # Create and return a new DataSet instance with the filtered data
-        new_data_set = DataSet(dirname=os.path.dirname(data_set.full_path), filename=output_filename,
-                               column_names=data_set.df.columns.tolist())
-        return new_data_set
-    @staticmethod
-    def downsize_by_downsampling(data_set: DataSet, factor: int = 10, z_column_idx: int = 1):
+    def get_closest_x_value(self, x_coord: float) -> float:
         """
+        Find the closest x-coordinate value in the dataset that is less than or equal to the given x_coord.
+
+        Args:
+        - x_coord (float): The x-coordinate to find the closest match for.
+
+        Returns:
+        - float: The closest x-coordinate value found in the dataset.
         """
-        # TODO write code
-        pass
-
-    @staticmethod
-    def downsize_by_average_profiles(data_set: DataSet, interval: float):
-        # TODO write code
-        pass
-
-    @staticmethod
-    def downsize_by_trimming():
-        # TODO write code
-        pass
-
-    def get_mean_profile(self, indices: list = None):
-        # TODO. This function must return a .csv file containing a profile from certain z coordinates
-        pass
-
+        return find_closest_value(self.df, x_coord, 'x')

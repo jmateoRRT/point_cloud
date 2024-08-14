@@ -11,4 +11,4 @@ logging.basicConfig(encoding='utf-8',
                         logging.FileHandler(logfile_path),
                         logging.StreamHandler()
                     ],
-                    level=logging.DEBUG)
+                    level=logging.ERROR)

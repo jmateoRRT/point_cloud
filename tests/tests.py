@@ -1,7 +1,7 @@
 import pytest
 import pandas as pd
 from data_processing import DataSet, FileFiltering
-from plotter import Plotter
+from plotting import Plotter
 
 # TODO To be reviewed, not correct
 
