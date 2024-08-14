@@ -1,7 +1,7 @@
 # src/plotting.py
 import matplotlib.pyplot as plt
 
-from data_processing import DataSet
+from src.data_processing import DataSet
 
 
 def plot_xy_profile(dataset: DataSet, z_coord: float, save_path=None):
