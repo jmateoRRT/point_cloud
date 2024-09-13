@@ -49,10 +49,6 @@ class DataSet:
         # Generate profile information about the x and z coordinates
         self.profiles_info = self._generate_profiles_info()
 
-        # These dictionaries can be used for further calculations or analysis
-        self._dict_normal_to_x = None
-        self._dict_normal_to_z = None
-
         # Print a summary of the dataset for quick inspection
         print(self.__repr__())
 
@@ -64,8 +60,8 @@ class DataSet:
         - str: A summary of the dataset including the number of profiles and their ranges and increments.
         """
         return (f'"{self.filename}" contains\n'
-                f"- {self.profiles_info['x'][0]} profiles in the x coordinate, ranging from {self.profiles_info['x'][1]}, increment {self.profiles_info['x'][2]}\n"
-                f"- {self.profiles_info['z'][0]} profiles in the z coordinate, ranging from {self.profiles_info['z'][1]}, increment {self.profiles_info['z'][2]}")
+                f"- {self.profiles_info['z'][0]} unique values orthogonal to Z coordinate, ranging from {self.profiles_info['z'][1]}\n"
+                f"- {self.profiles_info['x'][0]} unique values orthogonal to X coordinate, ranging from {self.profiles_info['x'][1]}")
 
     def _read_df(self, column_names: list) -> pd.DataFrame:
         """
@@ -81,7 +77,7 @@ class DataSet:
         - Exception: If there is an error during file reading.
         """
         logger.info(f'Reading data from "{self.full_path}"...')
-        df = pd.read_csv(self.full_path, delim_whitespace=True, header=None, names=column_names)
+        df = pd.read_csv(self.full_path, sep=r'\s+', header=None, names=column_names)
         logger.info(f'Data was correctly read. The shape of the matrix is {df.shape[0]} rows x {df.shape[1]} columns')
         return df
 
@@ -98,21 +94,17 @@ class DataSet:
             - Range of values (min, max)
             - Increment between consecutive profiles
         """
-        num_profiles_x_axis = self.df['x'].nunique()
+        unique_values_x_axis = self.df['x'].nunique()
         min_x, max_x = self.df['x'].min(), self.df['x'].max()
         range_x = (min_x, max_x)
-        unique_x_sorted = sorted(self.df['x'].unique())
-        increment_x = unique_x_sorted[1] - unique_x_sorted[0] if num_profiles_x_axis > 1 else 0
 
-        num_profiles_z_axis = self.df['z'].nunique()
+        unique_values_z_axis = self.df['z'].nunique()
         min_z, max_z = self.df['z'].min(), self.df['z'].max()
         range_z = (min_z, max_z)
-        unique_z_sorted = sorted(self.df['z'].unique())
-        increment_z = unique_z_sorted[1] - unique_z_sorted[0] if num_profiles_z_axis > 1 else 0
 
         info = {
-            "x": [num_profiles_x_axis, range_x, increment_x],
-            "z": [num_profiles_z_axis, range_z, increment_z]
+            "x": [unique_values_x_axis, range_x],
+            "z": [unique_values_z_axis, range_z]
         }
         logger.info('Profiles info was correctly generated')
         return info
