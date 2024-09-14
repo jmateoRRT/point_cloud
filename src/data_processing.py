@@ -9,23 +9,20 @@ import matplotlib.pyplot as plt
 
 class DataSet:
     """
-    A class to handle operations for preparing and analyzing point cloud data.
+    A class to handle operations for analyzing point cloud data.
 
     This class provides functionality to read a dataset from a file, generate profile information
     based on x and z coordinates, and find the closest coordinate values for analysis.
     """
 
-    def __init__(self, dirname: str = settings.dirname, filename: str = settings.filename,
-                 column_names: list = settings.column_names):
+    def __init__(self, filename: str = "data.txt", dirname: str = "", column_names: list = ['x', 'z', 'y', 'scalar']):
         """
         Initialize the DataSet instance and load the data.
-
         This constructor attempts to load data from the specified file within the given directory.
-        If no arguments are provided, default values from settings.py are used.
 
         Args:
-        - dirname (str): Directory name where the file is located.
         - filename (str): Name of the file to be read.
+        - dirname (str): Directory name where the file is located.
         - column_names (list): List of column names for the data.
 
         Raises:
@@ -46,70 +43,38 @@ class DataSet:
             logger.error(f"Error reading the file: {e}")
             raise
 
-        # Generate profile information about the x and z coordinates
-        self.profiles_info = self._generate_profiles_info()
-
-        # Print a summary of the dataset for quick inspection
-        print(self.__repr__())
+        self.profiles_info = self._generate_profiles_info() # Generate profile information
+        print(self.__repr__())  # Print a summary of the dataset for quick inspection
 
     def __repr__(self):
         """
         Provide a string representation of the DataSet instance, summarizing profile information.
-
-        Returns:
-        - str: A summary of the dataset including the number of profiles and their ranges and increments.
         """
-        return (f'"{self.filename}" contains\n'
-                f"- {self.profiles_info['z'][0]} unique values orthogonal to Z coordinate, ranging from {self.profiles_info['z'][1]}\n"
-                f"- {self.profiles_info['x'][0]} unique values orthogonal to X coordinate, ranging from {self.profiles_info['x'][1]}")
+        return (f'"{self.filename}" contains '
+                f"{self.profiles_info[0]} XY profiles along the Z coordinate. The range is {self.profiles_info[1]}")
 
     def _read_df(self, column_names: list) -> pd.DataFrame:
         """
         Read the dataset from the file and load it into a pandas DataFrame.
-
-        Args:
-        - column_names (list): List of column names to use for the DataFrame.
-
-        Returns:
-        - pd.DataFrame: A DataFrame containing the loaded data.
-
-        Raises:
-        - Exception: If there is an error during file reading.
         """
         logger.info(f'Reading data from "{self.full_path}"...')
         df = pd.read_csv(self.full_path, sep=r'\s+', header=None, names=column_names)
         logger.info(f'Data was correctly read. The shape of the matrix is {df.shape[0]} rows x {df.shape[1]} columns')
         return df
 
-    def _generate_profiles_info(self) -> dict:
+    def _generate_profiles_info(self):
         """
-        Calculate and return information about the x and z coordinates in the dataset.
-
-        This method computes the number of unique profiles along the x and z axes, their ranges,
-        and the increment between consecutive profiles.
-
-        Returns:
-        - dict: A dictionary containing information about the x and z coordinates, including:
-            - Number of profiles
-            - Range of values (min, max)
-            - Increment between consecutive profiles
+        Calculate and return information about the XY profiles along Z
         """
-        unique_values_x_axis = self.df['x'].nunique()
-        min_x, max_x = self.df['x'].min(), self.df['x'].max()
-        range_x = (min_x, max_x)
 
         unique_values_z_axis = self.df['z'].nunique()
         min_z, max_z = self.df['z'].min(), self.df['z'].max()
         range_z = (min_z, max_z)
 
-        info = {
-            "x": [unique_values_x_axis, range_x],
-            "z": [unique_values_z_axis, range_z]
-        }
-        logger.info('Profiles info was correctly generated')
+        info = [unique_values_z_axis, range_z]
         return info
 
-    def get_closest_z_value(self, z_coord: float) -> float:
+    def _get_closest_z_value(self, z_coord: float) -> float:
         """
         Find the closest z-coordinate value in the dataset that is less than or equal to the given z_coord.
 
@@ -121,7 +86,7 @@ class DataSet:
         """
         return find_closest_value(self.df, z_coord, 'z')
 
-    def get_closest_x_value(self, x_coord: float) -> float:
+    def _get_closest_x_value(self, x_coord: float) -> float:
         """
         Find the closest x-coordinate value in the dataset that is less than or equal to the given x_coord.
 
@@ -132,3 +97,11 @@ class DataSet:
         - float: The closest x-coordinate value found in the dataset.
         """
         return find_closest_value(self.df, x_coord, 'x')
+
+    def extract_XY_profile(self):
+        # TODO extract and plot
+        pass
+
+    def extract_ZY_profile(self):
+        # TODO extract and plot. Must iterate because X values are not constant
+        pass
