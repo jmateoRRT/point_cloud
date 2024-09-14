@@ -8,8 +8,10 @@ logging.getLogger().setLevel(logging.INFO)
 dirname = "C:\\Users\\mateo.javier\\PycharmProjects\\Point_cloud_app\\data\\raw\\2D_files\\"
 file1 = "2D_sample1.txt"
 
+files = [dirname+file1]
+
 # Call plot function
-ax = plot_2D_files([dirname+file1], filter_data=True, export_filtered=False)
+ax = plot_2D_files(files, filter_data=True, export_filtered=False)
 
 # Set axis limits
 ax.set_xlim()

@@ -1,7 +1,6 @@
 import matplotlib.pyplot as plt
 import pandas as pd
 import os
-from IPython import get_ipython
 
 from src.data_processing import DataSet
 
