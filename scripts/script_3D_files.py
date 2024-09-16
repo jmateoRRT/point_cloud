@@ -13,7 +13,9 @@ filename = "data.txt"
 filepath = dirname+filename
 
 # 1. Initialize DataSet instances
+data_set1 = DataSet(filepath, column_names=['x', 'z', 'y', 'scalar'])
 
-data_set1 = DataSet(filepath)
-data_set1.extract_XY_profiles(z_coords=range(0, 40, 5), save_txt=False)
-data_set1.extract_XYZ_profiles(z_coords=range(0, 40, 5), save_txt=True)
+# 2. Plot 2D and 3D profiles
+data_set1.extract_XY_profiles(save_txt=False)
+data_set1.extract_XYZ_profiles(z_coords=range(0, 35, 5), save_txt=True)
+
