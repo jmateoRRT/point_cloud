@@ -1,10 +1,15 @@
 import pandas as pd
+import json
+
+from plotting_functions import plot_xy_profiles
 from src import logger
-from src.helper_functions import find_closest_value
+from scipy.optimize import curve_fit
+import numpy as np
+
+from src.helper_functions import gauss_function, _displace_helper, _apply_rotation
 import matplotlib.pyplot as plt
 from pathlib import Path
-import plotly.graph_objects as go
-import plotly.io as pio
+
 from IPython.display import display
 
 
@@ -90,56 +95,51 @@ class DataSet:
             df = df[(df['y'] >= y_range[0]) & (df['y'] <= y_range[1])]
         return df
 
-    def extract_XY_profiles(self, z_coords=[0], save_txt=False, x_range=None, y_range=None):
+    def plot_XY_profiles(self, z_coords: tuple, xlim: tuple = None, ylim: tuple = None):
+        # TODO simply plot in a XY graph the selected coordinates
+        profiles = {}
+
+        for z in z_coords:
+            z = self._get_closest_z_value(z)
+            profiles[z] = self.extract_XY_profile_to_df(z)
+
+        plot_xy_profiles(profiles, xlim, ylim)
+
+    def extract_XY_profile_to_df(self, z_coord=0, save_txt=False, x_range=None, y_range=None):
         """
-        Extract XY profiles at specified Z coordinates, plot them, and optionally save to .txt files.
+        Extract the XY profile at specified Z coordinate, plot them, and optionally save to .txt files.
 
         Parameters:
-            z_coords (list): List of Z coordinates for which to extract XY profiles.
+            z_coord (float): Z coordinate for which to extract XY profile.
             save_txt (bool): If True, save the XY profiles to .txt files.
             x_range (tuple): Optional tuple specifying the (min, max) x range to filter.
             y_range (tuple): Optional tuple specifying the (min, max) y range to filter.
         """
-        plt.figure(figsize=(8, 6))
 
-        for z in z_coords:
-            z = self._get_closest_z_value(z)
-            df_filtered = self.df[self.df['z'] == z]
+        z = self._get_closest_z_value(z_coord)
+        df_filtered = self.df[self.df['z'] == z]
 
-            if df_filtered.empty:
-                print(f"No data found for Z={z}")
-                continue
+        if df_filtered.empty:
+            logger.warning(f"No data found for Z={z}")
 
+        if x_range or y_range:
             # Apply filtering based on x_range and y_range
             df_filtered = self._filter_by_range(df_filtered, x_range, y_range)
 
-            x_values = df_filtered['x'].values
-            y_values = df_filtered['y'].values
+        x_values = df_filtered['x'].values
+        y_values = df_filtered['y'].values
 
-            # Plot the profile
-            plt.plot(x_values, y_values, label=f"Z={z}")
+        # Optionally save to .txt
+        if save_txt:
+            filename = f"{Path(self.filepath).stem}_2D_profile_Zcoord={z}.txt"
+            with open(filename, 'w') as f:
+                for x, y in zip(x_values, y_values):
+                    f.write(f"{x}   {y}\n")
+            print(f"Saved profile to {filename}")
 
-            # Optionally save to .txt
-            if save_txt:
-                filename = f"{Path(self.filepath).stem}_2D_profile_Zcoord={z}.txt"
-                with open(filename, 'w') as f:
-                    for x, y in zip(x_values, y_values):
-                        f.write(f"{x}   {y}\n")
-                print(f"Saved profile to {filename}")
+        return df_filtered
 
-        # Configure plot settings
-        plt.xlabel('X')
-        plt.ylabel('Y')
-        plt.title('XY Profiles at certain Z Coordinates')
-        plt.legend()
-        plt.grid(True)
-        plt.show()
-
-        ax = plt.gca()
-
-        return ax
-
-    def extract_XYZ_profiles(self, z_coords, save_txt=False, x_range=None, y_range=None):
+    def plot_XYZ_profiles(self, z_coords, save_txt=False, x_range=None, y_range=None):
         """
         Extract XYZ profiles at specified Z coordinates, plot them in 3D, and optionally save to .txt files.
 
@@ -196,40 +196,39 @@ class DataSet:
 
         return ax
 
-    def curve_fit(self):
-        # TODO
-        pass
-
 
 class ProfilesXY:
-    def __init__(self, *filenames):
+    def __init__(self, filenames: list = None):
         """
-        Initializes the class by reading the first 2 columns (x, y) of the provided .txt files,
+        Initializes the class by reading the first 2 columns (x, y) of the provided files,
         filtering out rows where both x and y are zero, and storing the data.
         """
         self.profiles = {}
         self._load_files(filenames)
-        self._show_profile_info()
 
-    def _load_files(self, filenames):
+    def _load_files(self, filenames: list = None):
         """Internal method to load and filter data from each file."""
+        if filenames is None:
+            logger.info(f"No filenames were given")
+
         successful_files = 0
         for filename in filenames:
             try:
-                # Convert the filename to a Path object
                 path = Path(filename)
-                name = path.name
 
-                # Check if the file exists using pathlib
+                # Strip extension to get the profile name
+                name = path.stem
+
                 if not path.exists():
                     logger.warning(f"File not found: {name}")
                     continue
 
                 # Load the data into a DataFrame
                 logger.info(f'Reading data from "{name}"...')
-                df = pd.read_csv(path, sep=r'\s+', header=None, names=['x', 'y'])
+                df = pd.read_csv(path, sep=r'\s+', header=None, names=['x', 'y'], index_col=False)
 
                 # Filter rows where both x and y are 0.0
+                logger.info(f'Removing zero rows')
                 df_filtered = df[(df['x'] != 0.0) | (df['y'] != 0.0)]
 
                 if df_filtered.empty:
@@ -242,17 +241,9 @@ class ProfilesXY:
                 logger.error(f"Error loading file {filename}: {e}")
 
         logger.info(f"Loaded {successful_files} profiles out of {len(filenames)} files.")
-        self._show_profile_info()
+        self.profiles_info()
 
-    def append_profiles(self, *filenames):
-        """
-        Appends more profiles from the given filenames.
-        """
-        logger.info("Appending more profiles...")
-        self._load_files(filenames)
-        self._show_profile_info()
-
-    def _show_profile_info(self):
+    def profiles_info(self):
         """
         Prints a summary table of the profiles with the name, number of points,
         and the range of x-axis values.
@@ -267,51 +258,165 @@ class ProfilesXY:
             x_min, x_max = df['x'].min(), df['x'].max()
             profile_data.append((name, points, x_min, x_max))
 
-        # Use a DataFrame to show the profile information
         df_info = pd.DataFrame(profile_data, columns=['Profile', 'Points', 'X Min', 'X Max'])
 
-        # Print the table for Jupyter-friendly output
         print("\nProfile Information:")
         display(df_info)
 
-    def plot_profiles(self, selected_profiles=None):
+    def profiles_list(self):
+        profiles_list = []
+        for name in self.profiles.keys():
+            profiles_list.append(name)
+        return profiles_list
+
+    def append_profiles_from_files(self, filenames: list):
+        """
+        Appends more profiles from the given filenames. If the name is already in use, it will be overwritten.
+        """
+        logger.info("Appending more profiles...")
+        self._load_files(filenames)
+
+    def append_profile_from_df(self, df, name: str):
+        """
+        Appends more profiles from the given df. If the name is already in use, it will be overwritten.
+        """
+        logger.info("Appending profile...")
+
+        # Filter rows where both x and y are 0.0
+        logger.info(f'Removing zero rows')
+        df_filtered = df[(df['x'] != 0.0) | (df['y'] != 0.0)]
+
+        if df_filtered.empty:
+            logger.warning(f"Data frame has empty data after filtering.")
+        if self.profiles[name]:
+            logger.warning(f'Profile name "{name}" already in use, it will be overridden')
+        self.profiles[name] = df_filtered
+
+    def remove_profiles(self, selected_names: list = None):
+        """
+        Removes the selected profiles from self.profiles. If profile_names is None, it will delete all profiles.
+
+        Parameters:
+        - profile_names: List of profiles to remove. If None, all profiles will be deleted.
+        """
+        if selected_names is None:
+            logger.info("Deleting all profiles...")
+            self.profiles.clear()
+        else:
+            for profile in selected_names:
+                if profile in self.profiles:
+                    del self.profiles[profile]
+                    logger.info(f"Profile {profile} deleted.")
+                else:
+                    logger.warning(f"Profile {profile} not found for deletion.")
+
+    def export_profiles_to_json(self, output_file='profiles.json', selected_names: list = None):
+        """
+        Exports the selected profiles to a JSON file. If profile_names is None, all profiles are exported.
+
+        Parameters:
+        - output_file: Name of the JSON file to export to. Default is 'profiles.json'.
+        - profile_names: List of profiles to export. If None, all profiles are exported.
+        """
+        try:
+            if selected_names is None:
+                profiles_to_export = self.profiles
+            else:
+                profiles_to_export = {name: self.profiles[name] for name in selected_names if name in self.profiles}
+
+            profiles_dict = {name: df.to_dict(orient='list') for name, df in profiles_to_export.items()}
+            with open(output_file, 'w') as f:
+                json.dump(profiles_dict, f, indent=4)
+
+            logger.info(f"Profiles successfully exported to {output_file}.")
+        except Exception as e:
+            logger.error(f"Error exporting profiles to JSON: {e}")
+
+    def displace_profiles_along_x(self, value: float, selected_names: list = None):
+        """
+        Displaces the selected profiles along the X axis by the desired amount.
+
+        Parameters:
+        - value: Amount to displace the profiles by.
+        - selected_names: List of profiles to displace. If None, all profiles will be displaced.
+        """
+        _displace_helper(self.profiles, 'x', value, selected_names)
+
+    def displace_profiles_along_y(self, value: float, selected_names: list = None):
+        """
+        Displaces the selected profiles along the Y axis by the desired amount.
+
+        Parameters:
+        - value: Amount to displace the profiles by.
+        - selected_names: List of profiles to displace. If None, all profiles will be displaced.
+        """
+        # TODO change the method so it parses the specific df to the helper, not the whole dict
+        _displace_helper(self.profiles, 'y', value, selected_names)
+
+    def plot_profiles(self, selected_names: list = None, xlim: tuple = None, ylim: tuple = None):
         """
         Plots all the profiles or only selected profiles.
 
         Parameters:
-        - selected_profiles: List of filenames to plot. If None, all profiles are plotted.
+        - profile_names: List of filenames to plot. If None, all profiles are plotted.
         """
-        if selected_profiles is None:
-            selected_profiles = self.profiles.keys()
+        if selected_names is None:
+            selected_names = self.profiles.keys()
 
-        plt.figure(figsize=(10, 6))
-        for filename in selected_profiles:
-            if filename in self.profiles:
-                df = self.profiles[filename]
-                plt.plot(df['x'], df['y'], label=filename)
+        profiles = {}
+
+        for name in selected_names:
+            if name in self.profiles:
+                profiles[name] = self.profiles[name]
             else:
-                logger.warning(f"Profile {filename} not found.")
+                logger.warning(f"Profile {name} not found.")
 
-        plt.xlabel('X')
-        plt.ylabel('Y')
-        plt.title('2D Profiles')
-        plt.legend()
-        plt.grid(True)
-        plt.show()
+        plot_xy_profiles(profiles, xlim, ylim)
 
-    def filter_by_limits(self, x_limits=None, y_limits=None, selected_profiles=None):
+    def rotate_profiles(self, angle=None, selected_names: list = None):
         """
-        Filters the profiles based on x and y limits.
+        Rotates the selected profiles by the specified angle. If no angle is provided,
+        a warning will be logged. Rotation will be applied to both 'x' and 'y' values.
+
+        Parameters:
+        - angle: The angle in degrees to rotate the profiles by.
+        - selected_names: List of profile names to rotate. If None, all profiles will be rotated.
+        """
+        if angle is None:
+            logger.warning("No angle provided for rotation.")
+            return
+
+        if selected_names is None:
+            selected_names = self.profiles.keys()
+
+        for profile in selected_names:
+            if profile in self.profiles:
+                df = self.profiles[profile]
+
+                # Apply rotation
+                rotated_df = _apply_rotation(df, angle)
+
+                # Replace the original profile with the rotated one
+                self.profiles[profile] = rotated_df
+
+                logger.info(f"Profile {profile} rotated by {angle} degrees.")
+            else:
+                logger.warning(f"Profile {profile} not found.")
+
+    def filter_profiles(self, x_limits=None, y_limits=None, minus=False, selected_names: list = None):
+        """
+        Filters the profiles based on x and y limits. This will override the current profiles and data out of the
+        filter limits will be lost
 
         Parameters:
         - x_limits: Tuple (x_min, x_max) to filter x values. None means no filtering.
         - y_limits: Tuple (y_min, y_max) to filter y values. None means no filtering.
         - selected_profiles: List of filenames to filter. If None, all profiles are filtered.
         """
-        if selected_profiles is None:
-            selected_profiles = self.profiles.keys()
+        if selected_names is None:
+            selected_names = self.profiles.keys()
 
-        for filename in selected_profiles:
+        for filename in selected_names:
             if filename in self.profiles:
                 df = self.profiles[filename]
 
@@ -325,15 +430,77 @@ class ProfilesXY:
                     y_min, y_max = y_limits
                     df = df[(df['y'] >= y_min) & (df['y'] <= y_max)]
 
+                # Apply minus
+                if minus:
+                    df['y'] = -1 * df['y']
+
                 self.profiles[filename] = df
                 logger.info(f"Profile {filename} was filtered using specified limits.")
 
             else:
                 logger.warning(f"Profile {filename} not found for filtering.")
 
-        self._show_profile_info()
+        self.profiles_info()
 
-    def calculate_area_and_plot(self, y_value, selected_profiles=None):
+    def curve_fit(self, selected_names: list = None, p0: list = None, maxfev=2000, bounds=(-np.inf, np.inf)):
+        """
+        Performs Gaussian curve fitting for selected profiles.
+        Displays the parameters: sigma, mu, and amplitude.
+        Optionally plots the Gaussian fit alongside the original profiles.
+
+        Parameters:
+        - selected_profiles: List of profiles to fit. If None, all profiles are considered.
+        - p0: Initial guesses [amplitude_guess, mu_guess, sigma_guess] for the parameters (amplitude, mean or center,
+         sigma or std. dev.). If None, default values are used: [y_data.min(), x_data.mean(), np.std(x_data)].
+        - maxfev: Maximum number of function evaluations during the fit.
+        - bounds: Bounds for the parameters. Use (lower_bounds, upper_bounds) tuple to constrain fitting parameters.
+        """
+        if selected_names is None:
+            selected_names = self.profiles.keys()
+
+        fit_results = []
+        plt.figure(figsize=(10, 6))
+
+        for profile in selected_names:
+            if profile in self.profiles:
+                df = self.profiles[profile]
+                x_data, y_data = df['x'], df['y']
+
+                # Use provided initial guesses or default values
+                if p0 is None:
+                    # Default: amplitude = max(y), mu = mean(x), sigma = std(x)
+                    p0 = [y_data.min(), x_data.mean(), np.std(x_data)]
+
+                try:
+                    # Perform curve fitting with user-defined bounds and maxfev
+                    popt, pcov = curve_fit(gauss_function, x_data, y_data, p0=p0, maxfev=maxfev, bounds=bounds)
+                    a, mu, sigma = popt
+
+                    # Store the fitting results
+                    fit_results.append((profile, a, mu, sigma))
+
+                    # Plot original and fitted data
+                    plt.plot(x_data, y_data, label=f"{profile} (original)")
+                    plt.plot(x_data, gauss_function(x_data, *popt), '--', label=f"{profile} (fit)")
+
+                except RuntimeError as e:
+                    logger.error(f"Curve fitting failed for {profile}: {e}")
+                    continue
+
+        # Display the fitting results in a DataFrame
+        df_fit = pd.DataFrame(fit_results, columns=['Profile', 'Amplitude (a)', 'Mean (mu)', 'Std Dev (sigma)'])
+        print("\nCurve Fit Results:")
+        display(df_fit)
+
+        # Show the plot with original and fitted profiles
+        plt.xlabel('X')
+        plt.ylabel('Y')
+        plt.title('Gaussian Curve Fitting')
+        plt.legend()
+        plt.grid(True)
+        plt.show()
+
+    def horizontal_line(self, y_value, selected_names: list = None, xlim: tuple = None, ylim: tuple = None):
         """
         Plots a horizontal line at the given Y coordinate and calculates the areas
         above and below that line for each profile. The results are printed in a table.
@@ -342,12 +509,12 @@ class ProfilesXY:
         - y_value: The Y coordinate at which to plot the horizontal line.
         - selected_profiles: List of profiles to calculate. If None, all profiles are considered.
         """
-        if selected_profiles is None:
-            selected_profiles = self.profiles.keys()
+        if selected_names is None:
+            selected_names = self.profiles.keys()
 
         area_data = []
         plt.figure(figsize=(10, 6))
-        for filename in selected_profiles:
+        for filename in selected_names:
             if filename in self.profiles:
                 df = self.profiles[filename]
 
@@ -363,7 +530,6 @@ class ProfilesXY:
             else:
                 logger.warning(f"Profile {filename} not found.")
 
-
         # Display area results in a DataFrame
         df_areas = pd.DataFrame(area_data, columns=['Profile', 'Area Above', 'Area Below'])
         print("\nArea Calculation Results:")
@@ -371,6 +537,8 @@ class ProfilesXY:
 
         # Plot the horizontal line
         plt.axhline(y=y_value, color='red', linestyle='--', label=f'y={y_value}')
+        plt.xlim(xlim)
+        plt.ylim(ylim)
         plt.xlabel('X')
         plt.ylabel('Y')
         plt.title(f'2D Profiles and Horizontal Line at y={y_value}')
@@ -378,3 +546,15 @@ class ProfilesXY:
         plt.grid(True)
         plt.show()
 
+    def show_methods(self):
+        """
+        Dynamically retrieves and displays available methods with their docstrings (descriptions).
+        """
+        print("\nAvailable Methods and Descriptions:")
+        for method_name in dir(self):
+            # Skip private methods and attributes (those starting with '_')
+            if not method_name.startswith('_'):
+                method = getattr(self, method_name)
+                if callable(method):
+                    docstring = method.__doc__.strip() if method.__doc__ else "No description available."
+                    print(f"- {method_name}(): {docstring}")
