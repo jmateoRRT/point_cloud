@@ -1,5 +1,9 @@
 import pandas as pd
 import numpy as np
+from matplotlib import pyplot as plt
+from scipy.optimize import curve_fit
+from IPython.display import display
+
 from src import logger
 
 
@@ -79,3 +83,74 @@ def _apply_rotation(df, angle_deg):
     df_rotated['y'] = rotated_coords[:, 1]
 
     return df_rotated
+
+
+def show_methods(self):
+    """
+    Dynamically retrieves and displays available methods with their docstrings (descriptions).
+    """
+    print("\nAvailable Methods and Descriptions:")
+    for method_name in dir(self):
+        # Skip private methods and attributes (those starting with '_')
+        if not method_name.startswith('_'):
+            method = getattr(self, method_name)
+            if callable(method):
+                docstring = method.__doc__.strip() if method.__doc__ else "No description available."
+                print(f"- {method_name}(): {docstring}")
+
+
+def _fit_profiles_to_curve(profiles: dict, p0: list = None, maxfev=2000, bounds=(-np.inf, np.inf)):
+    """
+    Performs Gaussian curve fitting for selected profiles.
+    Displays the parameters: sigma, mu, and amplitude.
+    Optionally plots the Gaussian fit alongside the original profiles.
+
+    Parameters:
+    - selected_profiles: List of profiles to fit. If None, all profiles are considered.
+    - p0: Initial guesses [amplitude_guess, mu_guess, sigma_guess] for the parameters (amplitude, mean or center,
+     sigma or std. dev.). If None, default values are used: [y_data.min(), x_data.mean(), np.std(x_data)].
+    - maxfev: Maximum number of function evaluations during the fit.
+    - bounds: Bounds for the parameters. Use (lower_bounds, upper_bounds) tuple to constrain fitting parameters.
+    """
+
+    names = profiles.keys()
+    fit_results = []
+    plt.figure(figsize=(10, 6))
+
+    for name in names:
+        df = profiles[name]
+        x_data, y_data = df['x'], df['y']
+
+        # Use provided initial guesses or default values
+        if p0 is None:
+            # Default: amplitude = max(y), mu = mean(x), sigma = std(x)
+            p0 = [y_data.min(), x_data.mean(), np.std(x_data)]
+
+        try:
+            # Perform curve fitting with user-defined bounds and maxfev
+            popt, pcov = curve_fit(gauss_function, x_data, y_data, p0=p0, maxfev=maxfev, bounds=bounds)
+            a, mu, sigma = popt
+
+            # Store the fitting results
+            fit_results.append((name, a, mu, sigma))
+
+            # Plot original and fitted data
+            plt.plot(x_data, y_data, label=f"{name} (original)")
+            plt.plot(x_data, gauss_function(x_data, *popt), '--', label=f"{name} (fit)")
+
+        except RuntimeError as e:
+            logger.error(f"Curve fitting failed for {name}: {e}")
+            continue
+
+    # Display the fitting results in a DataFrame
+    df_fit = pd.DataFrame(fit_results, columns=['Profile', 'Amplitude (a)', 'Mean (mu)', 'Std Dev (sigma)'])
+    print("\nCurve Fit Results:")
+    display(df_fit)
+
+    # Show the plot with original and fitted profiles
+    plt.xlabel('X')
+    plt.ylabel('Y')
+    plt.title('Gaussian Curve Fitting')
+    plt.legend()
+    plt.grid(True)
+    plt.show()

@@ -3,15 +3,14 @@ import pandas as pd
 import os
 import numpy as np
 
-from src.data_processing import DataSet
-
 
 def plot_xy_profiles(profiles: dict, xlim: tuple = None, ylim: tuple = None):
     plt.figure(figsize=(10, 6))
 
-    for df in profiles:
-        plt.plot(df['x'], df['y'], label=profile)
-
+    names = profiles.keys()
+    for name in names:
+        df = profiles[name]
+        plt.plot(df['x'], df['y'], label=name)
 
     plt.xlabel('X')
     plt.ylabel('Y')
@@ -21,8 +20,6 @@ def plot_xy_profiles(profiles: dict, xlim: tuple = None, ylim: tuple = None):
     plt.legend()
     plt.grid(True)
     plt.show()
-
-    pass
 
 
 def plot_zy_profiles(*args, tolerance_x_axis=0, save_path=None):

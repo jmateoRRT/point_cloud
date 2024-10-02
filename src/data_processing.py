@@ -3,10 +3,9 @@ import json
 
 from plotting_functions import plot_xy_profiles
 from src import logger
-from scipy.optimize import curve_fit
 import numpy as np
 
-from src.helper_functions import gauss_function, _displace_helper, _apply_rotation
+from src.helper_functions import _displace_helper, _apply_rotation, show_methods, _fit_profiles_to_curve
 import matplotlib.pyplot as plt
 from pathlib import Path
 
@@ -96,7 +95,6 @@ class DataSet:
         return df
 
     def plot_XY_profiles(self, z_coords: tuple, xlim: tuple = None, ylim: tuple = None):
-        # TODO simply plot in a XY graph the selected coordinates
         profiles = {}
 
         for z in z_coords:
@@ -138,6 +136,29 @@ class DataSet:
             print(f"Saved profile to {filename}")
 
         return df_filtered
+
+    def fit_profiles_to_curve(self, z_coords: tuple, p0: list = None, maxfev=2000, bounds=(-np.inf, np.inf)):
+        """
+        Performs Gaussian curve fitting for selected profiles.
+        Displays the parameters: sigma, mu, and amplitude.
+        Optionally plots the Gaussian fit alongside the original profiles.
+
+        Parameters:
+        - selected_profiles: List of profiles to fit. If None, all profiles are considered.
+        - p0: Initial guesses [amplitude_guess, mu_guess, sigma_guess] for the parameters (amplitude, mean or center,
+         sigma or std. dev.). If None, default values are used: [y_data.min(), x_data.mean(), np.std(x_data)].
+        - maxfev: Maximum number of function evaluations during the fit.
+        - bounds: Bounds for the parameters. Use (lower_bounds, upper_bounds) tuple to constrain fitting parameters.
+        """
+
+        profiles = {}
+
+        for z in z_coords:
+            z = self._get_closest_z_value(z)
+            profiles[z] = self.extract_XY_profile_to_df(z)
+
+        _fit_profiles_to_curve(profiles, p0, maxfev, bounds)
+
 
     def plot_XYZ_profiles(self, z_coords, save_txt=False, x_range=None, y_range=None):
         """
@@ -196,6 +217,11 @@ class DataSet:
 
         return ax
 
+    def show_methods(self):
+        """
+        Dynamically retrieves and displays available methods with their docstrings (descriptions).
+        """
+        show_methods(self)
 
 class ProfilesXY:
     def __init__(self, filenames: list = None):
@@ -442,7 +468,7 @@ class ProfilesXY:
 
         self.profiles_info()
 
-    def curve_fit(self, selected_names: list = None, p0: list = None, maxfev=2000, bounds=(-np.inf, np.inf)):
+    def fit_profiles_to_curve(self, selected_names: list = None, p0: list = None, maxfev=2000, bounds=(-np.inf, np.inf)):
         """
         Performs Gaussian curve fitting for selected profiles.
         Displays the parameters: sigma, mu, and amplitude.
@@ -458,47 +484,10 @@ class ProfilesXY:
         if selected_names is None:
             selected_names = self.profiles.keys()
 
-        fit_results = []
-        plt.figure(figsize=(10, 6))
+        # TODO filter by selected profiles
+        profiles = self.profiles
+        _fit_profiles_to_curve(profiles, p0, maxfev, bounds)
 
-        for profile in selected_names:
-            if profile in self.profiles:
-                df = self.profiles[profile]
-                x_data, y_data = df['x'], df['y']
-
-                # Use provided initial guesses or default values
-                if p0 is None:
-                    # Default: amplitude = max(y), mu = mean(x), sigma = std(x)
-                    p0 = [y_data.min(), x_data.mean(), np.std(x_data)]
-
-                try:
-                    # Perform curve fitting with user-defined bounds and maxfev
-                    popt, pcov = curve_fit(gauss_function, x_data, y_data, p0=p0, maxfev=maxfev, bounds=bounds)
-                    a, mu, sigma = popt
-
-                    # Store the fitting results
-                    fit_results.append((profile, a, mu, sigma))
-
-                    # Plot original and fitted data
-                    plt.plot(x_data, y_data, label=f"{profile} (original)")
-                    plt.plot(x_data, gauss_function(x_data, *popt), '--', label=f"{profile} (fit)")
-
-                except RuntimeError as e:
-                    logger.error(f"Curve fitting failed for {profile}: {e}")
-                    continue
-
-        # Display the fitting results in a DataFrame
-        df_fit = pd.DataFrame(fit_results, columns=['Profile', 'Amplitude (a)', 'Mean (mu)', 'Std Dev (sigma)'])
-        print("\nCurve Fit Results:")
-        display(df_fit)
-
-        # Show the plot with original and fitted profiles
-        plt.xlabel('X')
-        plt.ylabel('Y')
-        plt.title('Gaussian Curve Fitting')
-        plt.legend()
-        plt.grid(True)
-        plt.show()
 
     def horizontal_line(self, y_value, selected_names: list = None, xlim: tuple = None, ylim: tuple = None):
         """
@@ -550,6 +539,8 @@ class ProfilesXY:
         """
         Dynamically retrieves and displays available methods with their docstrings (descriptions).
         """
+        show_methods(self)
+        """
         print("\nAvailable Methods and Descriptions:")
         for method_name in dir(self):
             # Skip private methods and attributes (those starting with '_')
@@ -558,3 +549,4 @@ class ProfilesXY:
                 if callable(method):
                     docstring = method.__doc__.strip() if method.__doc__ else "No description available."
                     print(f"- {method_name}(): {docstring}")
+        """
