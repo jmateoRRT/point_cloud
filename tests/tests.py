@@ -1,7 +1,7 @@
 import pytest
 import pandas as pd
-from data_processing import DataSet, FileFiltering
-from plotting_functions import Plotter
+from data_processing import DataSetXYZ, FileFiltering
+from helper_plotting import Plotter
 
 # TODO To be reviewed, not correct
 
@@ -31,7 +31,7 @@ def mock_read_csv(mocker):
 
 
 def test_data_processor_init(mock_read_csv):
-    processor = DataSet("dummy.txt")
+    processor = DataSetXYZ("dummy.txt")
     data = processor.data
     assert isinstance(data, dict)
     assert len(data) == 2  # We have two unique 'z' values in the sample data
@@ -41,7 +41,7 @@ def test_data_processor_init(mock_read_csv):
 
 def test_get_indices(mocker, mock_read_csv):
     mocker.patch("builtins.input", return_value="0,1")
-    processor = DataSet("dummy.txt")
+    processor = DataSetXYZ("dummy.txt")
     indices = processor.get_indices()
     assert indices == [0, 1]
 
@@ -59,14 +59,14 @@ def test_file_filtering_downsampling(mock_open):
 
 def test_plotter_2d(mocker, mock_read_csv):
     mocker.patch("matplotlib.pyplot.show")
-    data_processor = DataSet("dummy.txt")
+    data_processor = DataSetXYZ("dummy.txt")
     plotter = Plotter()
     plotter.plot_2d(data_processor.data, [0, 1])
 
 
 def test_plotter_3d(mocker, mock_read_csv):
     mocker.patch("matplotlib.pyplot.show")
-    data_processor = DataSet("dummy.txt")
+    data_processor = DataSetXYZ("dummy.txt")
     plotter = Plotter()
     plotter.plot_3d(data_processor.data, [0, 1])
 

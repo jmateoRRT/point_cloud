@@ -3,6 +3,7 @@ import numpy as np
 from matplotlib import pyplot as plt
 from scipy.optimize import curve_fit
 from IPython.display import display
+from src.helper_plotting import plot_xy_profiles, plot_profiles_with_horizontal_line, plot_fit_results
 
 from src import logger
 
@@ -99,58 +100,81 @@ def show_methods(self):
                 print(f"- {method_name}(): {docstring}")
 
 
-def _fit_profiles_to_curve(profiles: dict, p0: list = None, maxfev=2000, bounds=(-np.inf, np.inf)):
+
+def linear_function(x, m, c):
+    return m * x + c
+
+
+def fit_profiles_to_curve(profiles: dict, plot: bool = False, p0: list = None, maxfev=2000, bounds=(-np.inf, np.inf),
+                          fit_type='gaussian'):
     """
-    Performs Gaussian curve fitting for selected profiles.
-    Displays the parameters: sigma, mu, and amplitude.
-    Optionally plots the Gaussian fit alongside the original profiles.
+    Performs curve fitting (Gaussian or Linear) for the given profiles and updates the profiles with fitted curves.
 
     Parameters:
-    - selected_profiles: List of profiles to fit. If None, all profiles are considered.
-    - p0: Initial guesses [amplitude_guess, mu_guess, sigma_guess] for the parameters (amplitude, mean or center,
-     sigma or std. dev.). If None, default values are used: [y_data.min(), x_data.mean(), np.std(x_data)].
+    - profiles: Dictionary containing profiles with 'x' and 'y' data.
+    - p0: Initial guesses for the parameters (optional).
     - maxfev: Maximum number of function evaluations during the fit.
-    - bounds: Bounds for the parameters. Use (lower_bounds, upper_bounds) tuple to constrain fitting parameters.
+    - bounds: Bounds for the parameters (optional).
+    - fit_type: Type of curve to fit ('gaussian' or 'linear').
+
+    Returns:
+    - fit_results_df: DataFrame containing the fitting parameters for each profile.
     """
-
-    names = profiles.keys()
     fit_results = []
-    plt.figure(figsize=(10, 6))
 
-    for name in names:
-        df = profiles[name]
+    for name, df in profiles.items():
         x_data, y_data = df['x'], df['y']
 
-        # Use provided initial guesses or default values
-        if p0 is None:
-            # Default: amplitude = max(y), mu = mean(x), sigma = std(x)
-            p0 = [y_data.min(), x_data.mean(), np.std(x_data)]
+        # Select initial guesses based on the fit type
+        if fit_type == 'gaussian':
+            if p0 is None:
+                p0 = [y_data.min(), x_data.mean(), np.std(x_data)]  # Default guesses: [amplitude, mu, sigma]
+            fit_func = gauss_function
+        elif fit_type == 'linear':
+            if p0 is None:
+                p0 = [1, 0]  # Default guesses: [slope, intercept]
+            fit_func = linear_function
+            bounds = (-np.inf, np.inf)  # Unbounded for linear fitting
 
         try:
-            # Perform curve fitting with user-defined bounds and maxfev
-            popt, pcov = curve_fit(gauss_function, x_data, y_data, p0=p0, maxfev=maxfev, bounds=bounds)
-            a, mu, sigma = popt
+            # Perform curve fitting
+            popt, _ = curve_fit(fit_func, x_data, y_data, p0=p0, maxfev=maxfev, bounds=bounds)
 
-            # Store the fitting results
-            fit_results.append((name, a, mu, sigma))
+            if fit_type == 'gaussian':
+                a, mu, sigma = popt
+                # Append the Gaussian fitting parameters
+                fit_results.append((name, a, mu, sigma))
+            elif fit_type == 'linear':
+                m, c = popt
+                fit_results.append((name, m, c))
 
-            # Plot original and fitted data
-            plt.plot(x_data, y_data, label=f"{name} (original)")
-            plt.plot(x_data, gauss_function(x_data, *popt), '--', label=f"{name} (fit)")
+            # Compute the fitted curve and update the profile's DataFrame
+            df['y_fitted'] = fit_func(x_data, *popt)
 
         except RuntimeError as e:
-            logger.error(f"Curve fitting failed for {name}: {e}")
+            print(f"Curve fitting failed for {name}: {e}")
             continue
 
-    # Display the fitting results in a DataFrame
-    df_fit = pd.DataFrame(fit_results, columns=['Profile', 'Amplitude (a)', 'Mean (mu)', 'Std Dev (sigma)'])
-    print("\nCurve Fit Results:")
-    display(df_fit)
+    # Create DataFrame with the fit results
+    fit_results_df = []
+    if fit_type == 'gaussian':
+        fit_results_df = pd.DataFrame(fit_results, columns=['Profile_name', 'Amplitude (a)', 'Mean (mu)', 'Std Dev (sigma)'])
 
-    # Show the plot with original and fitted profiles
-    plt.xlabel('X')
-    plt.ylabel('Y')
-    plt.title('Gaussian Curve Fitting')
-    plt.legend()
-    plt.grid(True)
-    plt.show()
+        # Calculate the area under the Gaussian curve for each profile
+        fit_results_df['Area (mm²)'] = fit_results_df.apply(lambda row: row['Amplitude (a)'] * row['Std Dev (sigma)'] * np.sqrt(2 * np.pi), axis=1)
+
+    elif fit_type == 'linear':
+        fit_results_df = pd.DataFrame(fit_results, columns=['Profile_name', 'Slope (m)', 'Intercept (c)'])
+
+    if plot:
+        # Plot profiles with fitted curves
+        plot_xy_profiles(profiles, title=f"Fit to {fit_type} curve")
+
+    # Plot results depending on fit type
+    if fit_type == 'gaussian':
+        plot_fit_results(fit_results_df, fit_type='gaussian')
+    elif fit_type == 'linear':
+        plot_fit_results(fit_results_df, fit_type='linear')
+
+    # print(fit_results_df)
+    return profiles, fit_results_df
