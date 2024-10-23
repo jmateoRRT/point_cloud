@@ -31,7 +31,7 @@ def gauss_function(x, a, mu, sigma):
     return a * np.exp(-0.5 * ((x - mu) / sigma) ** 2)
 
 
-def _displace_helper(profiles: dict, axis: str, value: float, selected_names: list = None):
+def _displace_helper(profiles: dict, axis: str, value: float):
     """
     Helper function to displace profiles along a given axis (either 'x' or 'y') by a certain value.
 
@@ -41,10 +41,8 @@ def _displace_helper(profiles: dict, axis: str, value: float, selected_names: li
     - value: Amount to displace the profiles by.
     - selected_names: List of profiles to displace. If None, all profiles will be displaced.
     """
-    if selected_names is None:
-        selected_names = profiles.keys()
 
-    for profile in selected_names:
+    for profile in profiles:
         if profile in profiles:
             df = profiles[profile]
             if axis in df.columns:
@@ -123,6 +121,8 @@ def fit_profiles_to_curve(profiles: dict, plot: bool = False, p0: list = None, m
     fit_results = []
 
     for name, df in profiles.items():
+        # Make sure df is a copy, not a slice
+        df = df.copy()
         x_data, y_data = df['x'], df['y']
 
         # Select initial guesses based on the fit type
@@ -149,7 +149,10 @@ def fit_profiles_to_curve(profiles: dict, plot: bool = False, p0: list = None, m
                 fit_results.append((name, m, c))
 
             # Compute the fitted curve and update the profile's DataFrame
-            df['y_fitted'] = fit_func(x_data, *popt)
+            df.loc[:, 'y_fitted'] = fit_func(x_data, *popt)  # Use .loc to avoid SettingWithCopyWarning
+
+            # Update the modified df back into the profiles dictionary
+            profiles[name] = df
 
         except RuntimeError as e:
             print(f"Curve fitting failed for {name}: {e}")
@@ -158,10 +161,12 @@ def fit_profiles_to_curve(profiles: dict, plot: bool = False, p0: list = None, m
     # Create DataFrame with the fit results
     fit_results_df = []
     if fit_type == 'gaussian':
-        fit_results_df = pd.DataFrame(fit_results, columns=['Profile_name', 'Amplitude (a)', 'Mean (mu)', 'Std Dev (sigma)'])
+        fit_results_df = pd.DataFrame(fit_results,
+                                      columns=['Profile_name', 'Amplitude (a)', 'Mean (mu)', 'Std Dev (sigma)'])
 
         # Calculate the area under the Gaussian curve for each profile
-        fit_results_df['Area (mm²)'] = fit_results_df.apply(lambda row: row['Amplitude (a)'] * row['Std Dev (sigma)'] * np.sqrt(2 * np.pi), axis=1)
+        fit_results_df['Area (mm²)'] = fit_results_df.apply(
+            lambda row: row['Amplitude (a)'] * row['Std Dev (sigma)'] * np.sqrt(2 * np.pi), axis=1)
 
     elif fit_type == 'linear':
         fit_results_df = pd.DataFrame(fit_results, columns=['Profile_name', 'Slope (m)', 'Intercept (c)'])
@@ -176,5 +181,35 @@ def fit_profiles_to_curve(profiles: dict, plot: bool = False, p0: list = None, m
     elif fit_type == 'linear':
         plot_fit_results(fit_results_df, fit_type='linear')
 
-    # print(fit_results_df)
     return profiles, fit_results_df
+
+
+def _find_closest(arr, value: float, direction: str = 'above') -> float:
+    """
+    Find the immediate value either above or below the given value in a sorted ndarray.
+
+    Parameters:
+    arr (np.ndarray): Sorted numpy array
+    value (float): Desired value to find the immediate match for
+    direction (str): 'above' to return the next value >= value, 'below' to return the value <= value
+
+    Returns:
+    float: Immediate value in the array based on the specified direction
+    """
+    # Get the index where the value would be inserted to maintain sorted order
+    idx = np.searchsorted(arr, value, side='left')
+
+    if direction == 'above':
+        # If the value is greater than all elements, return the last element
+        if idx == len(arr):
+            return arr[-1]
+        return arr[idx]  # Value at or just above the target
+
+    elif direction == 'below':
+        # If the value is smaller than all elements, return the first element
+        if idx == 0:
+            return arr[0]
+        return arr[idx - 1]  # Value just below the target
+
+    else:
+        raise ValueError("Direction must be either 'above' or 'below'.")

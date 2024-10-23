@@ -1,37 +1,24 @@
 import sys
 import os
 import logging
-# Import modules from PointCloud app
-from src.data_processing import DataSetXYZ, ProfilesXY
-from src.helper_plotting import plot_xy_profiles, plot_zy_profiles
-logging.getLogger().setLevel(logging.INFO)
+from IPython.display import display
+from src.data_processing import ProfilesXY, DataSetXYZ
 
-"""Place the .txt files in the same folder as this script or edit dirname"""
-# dirname = "C:\\Users\\mateo.javier\\PycharmProjects\\Point_cloud_app\\data\\raw\\Test_07.08\\"
-dirname = ""
-filename = "data.txt"
-filepath = dirname+filename
+logging.getLogger().setLevel(logging.WARNING)
 
-# 1. Initialize DataSet instances
-data_set1 = DataSetXYZ(filepath, column_names=['x', 'z', 'y', 'scalar'])
+# Get the current working directory (where the script is run) OR set a customized directory
+# current_dir = os.getcwd()
 
-# 2. Plot 2D and 3D profiles
-# data_set1.plot_XYZ(z_coords=range(0, 35, 5))
+filename = "SPEED_S07_V500_A45_D100.txt"
+filepath = "C:\\Users\\mateo.javier\\PycharmProjects\\Point_cloud_app\\data\\2024_10_10_Test_Purkersdorf\\raw_files\\"
 
-z_coords = [20]
-plot = True
-p0 = [1,1,1]  # Default guesses: [amplitude, mu, sigma]
-# data_set1.plot_XY(z_coords)
-data_set1.fit_profiles_to_curve(z_coords, plot, p0)
+file = filepath + filename
 
-"""
-# Extract df
-df = data_set1.extract_XY_to_df(15)
+# 1 Initialize the dataset with a few files
+dataset = DataSetXYZ(file)
+dataset.filter(zlim=(-220,-100))
+dataset.displace_along_y(-29.3)
+dataset.rotate(-0.007)
+dataset.plotZY(x_list = [-20,-15,-10])
 
 
-# 3.1 create Porfile class
-profiles = ProfilesXY()
-
-profiles.append_df(df, "coord_15")
-profiles.plot()
-"""

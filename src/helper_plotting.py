@@ -3,7 +3,7 @@ from plotly.subplots import make_subplots
 
 
 def plot_xy_profiles(profiles: dict, xlim: tuple = None, ylim: tuple = None, title: str = None,
-                     open_fig: bool = False, only_fit: bool = False):
+                     open_fig: bool = False, only_fit: bool = False, ZY = False):
     """
     Plots original profiles and optionally their fitted Gaussian curves using Plotly.
 
@@ -23,7 +23,8 @@ def plot_xy_profiles(profiles: dict, xlim: tuple = None, ylim: tuple = None, tit
 
     # Plot the original profiles
     for name, df in profiles.items():
-        x_data, y_data = df['x'], df['y']
+        x_data = df['x'] if 'x' in df else df['z']
+        y_data = df['y']
 
         if not only_fit:
             # Plot original profile
@@ -50,7 +51,7 @@ def plot_xy_profiles(profiles: dict, xlim: tuple = None, ylim: tuple = None, tit
     # Set plot layout
     fig.update_layout(
         title="Fitted curves" if only_fit else (title or "2D Profiles"),
-        xaxis_title="X",
+        xaxis_title="X" if ZY else "Z",
         yaxis_title="Y",
         xaxis=dict(range=xlim),
         yaxis=dict(range=ylim),
