@@ -1,9 +1,14 @@
+import pandas as pd
+from holoviews.ipython import display
+import plotly.subplots as sp
+import plotly.io as pio
 import plotly.graph_objects as go
-from plotly.subplots import make_subplots
+import matplotlib.pyplot as plt
+import seaborn as sns
 
 
 def plot_xy_profiles(profiles: dict, xlim: tuple = None, ylim: tuple = None, title: str = None,
-                     open_fig: bool = False, only_fit: bool = False, ZY = False):
+                     open_fig: bool = False, only_fit: bool = False, ZY=False):
     """
     Plots original profiles and optionally their fitted Gaussian curves using Plotly.
 
@@ -123,7 +128,6 @@ def plot_xyz_profiles(z_coords, x_values_list, y_values_list, z_values_list, xli
         fig.write_html("temp_plot.html", auto_open=True)
 
 
-
 def plot_profiles_with_horizontal_line(profiles, y_value, xlim=None, ylim=None):
     """
     Helper function to plot profiles with a horizontal line using Plotly.
@@ -184,79 +188,128 @@ def get_standard_colors():
     ]
 
 
-def plot_fit_results(fit_results_df, fit_type='gaussian'):
+def plot_fit_results(fit_results_df, stats_df: pd.DataFrame = None, open_html=False, title='Gauss'):
     """
-    Plots the fitting results using Plotly for Gaussian or Linear fits.
+    Plots the fitting results and statistical summary using Plotly for interactive Gaussian fits.
 
     Parameters:
     - fit_results_df: DataFrame containing the fitting parameters for each profile.
-    - fit_type: Type of fit, either 'gaussian' or 'linear'.
+    - stats_df: DataFrame containing mean and standard deviation of the fitting parameters.
+    - open_html: Boolean to open the plot in HTML files for external viewing.
+    - title: Optional string to prepend to plot titles.
     """
+    import plotly.graph_objects as go
+    import plotly.subplots as sp
+    import plotly.io as pio
 
-    if fit_type == 'gaussian':
-        # First figure: Amplitude and Sigma with dual y-axes
-        fig1 = make_subplots(specs=[[{"secondary_y": True}]])
+    y_pad = 0.4  # 40% padding for y-axis
 
-        # Add Amplitude trace to the first figure
-        trace_amplitude = go.Scatter(
-            x=fit_results_df['Profile_name'],
-            y=fit_results_df['Amplitude (a)'],
-            mode='lines+markers',
-            name='Amplitude',
-            line=dict(color='red')
-        )
-        fig1.add_trace(trace_amplitude, secondary_y=False)  # Amplitude uses primary y-axis
+    # First figure: Amplitude and Sigma
+    fig1 = sp.make_subplots(specs=[[{"secondary_y": True}]])
 
-        # Add Sigma trace to the first figure
-        trace_sigma = go.Scatter(
-            x=fit_results_df['Profile_name'],
-            y=fit_results_df['Std Dev (sigma)'],
-            mode='lines+markers',
-            name='Sigma',
-            line=dict(color='blue')
-        )
-        fig1.add_trace(trace_sigma, secondary_y=True)  # Sigma uses secondary y-axis
+    amplitude_min, amplitude_max = fit_results_df['Amplitude (a)'].min(), fit_results_df['Amplitude (a)'].max()
+    sigma_min, sigma_max = fit_results_df['Std Dev (σ)'].abs().min(), fit_results_df['Std Dev (σ)'].abs().max()
+    amp_y_range = [amplitude_min - y_pad * abs(amplitude_max - amplitude_min),
+                   amplitude_max + y_pad * abs(amplitude_max - amplitude_min)]
+    sigma_y_range = [sigma_min - y_pad * abs(sigma_max - sigma_min), sigma_max + y_pad * abs(sigma_max - sigma_min)]
 
-        # Update layout for the first figure
-        fig1.update_layout(
-            title='Amplitude and Sigma vs Z Coordinate',
-            xaxis_title='Z coordinate',
-            template='plotly_white',
-            showlegend=True
-        )
+    # Plot Amplitude
+    fig1.add_trace(
+        go.Scatter(x=fit_results_df['Profile_name'], y=fit_results_df['Amplitude (a)'], mode='lines+markers',
+                   name="Amplitude (a)", line=dict(color='red')), secondary_y=False)
+    fig1.update_yaxes(title_text="Amplitude (a)", range=amp_y_range, showline=True, zeroline=True,
+                      secondary_y=False)
 
-        # Set y-axis titles for the first figure
-        fig1.update_yaxes(title_text="Amplitude", secondary_y=False)
-        fig1.update_yaxes(title_text="Sigma (Std Dev)", secondary_y=True)
+    # Plot Sigma
+    fig1.add_trace(go.Scatter(x=fit_results_df['Profile_name'], y=fit_results_df['Std Dev (σ)'].abs(),
+                              mode='lines+markers', name="Std Dev (σ)", line=dict(color='blue')),
+                   secondary_y=True)
+    fig1.update_yaxes(title_text="Std Dev (σ)", range=sigma_y_range, showline=True, zeroline=True,
+                      secondary_y=True)
 
-        # Show the first figure (Amplitude and Sigma)
-        fig1.show()
+    fig1.update_layout(
+        title=f"{title} - Amplitude and Sigma vs Z coordinate",
+        xaxis_title="Profile Name",
+        plot_bgcolor='white',
+        xaxis=dict(showgrid=True, gridcolor='lightgrey'),
+        yaxis=dict(showgrid=True, gridcolor='lightgrey'),
+        yaxis2=dict(showgrid=True, gridcolor='lightgrey')
+    )
 
-        # Second figure: Area
-        fig2 = go.Figure()
+    # Add reference lines if stats are provided
+    if stats_df is not None:
+        mean_amp = stats_df.loc['mean', 'Amplitude (a)'] if 'Amplitude (a)' in stats_df.columns else None
+        mean_sigma = stats_df.loc['mean', 'Std Dev (σ)'] if 'Std Dev (σ)' in stats_df.columns else None
+        if mean_amp:
+            fig1.add_hline(y=mean_amp, line=dict(color='red', dash="dash"), secondary_y=False)
+        if mean_sigma:
+            fig1.add_hline(y=mean_sigma, line=dict(color='blue', dash="dash"), secondary_y=True)
 
-        # Add Area trace to the second figure
-        trace_area = go.Scatter(
-            x=fit_results_df['Profile_name'],
-            y=fit_results_df['Area (mm²)'],
-            mode='lines+markers',
-            name='Area',
-            line=dict(color='green')
-        )
-        fig2.add_trace(trace_area)
+    fig1.show()
 
-        # Update layout for the second figure
-        fig2.update_layout(
-            title='Area vs Z Coordinate',
-            xaxis_title='Z coordinate',
-            yaxis_title='Area (mm²)',
-            template='plotly_white',
-            showlegend=True
-        )
+    # Second figure: Area plot
+    fig2 = go.Figure()
 
-        # Show the second figure (Area)
-        fig2.show()
+    area_min, area_max = fit_results_df['Area (mm²)'].min(), fit_results_df['Area (mm²)'].max()
+    area_y_range = [area_min - y_pad * abs(area_max - area_min), area_max + y_pad * abs(area_max - area_min)]
 
-    elif fit_type == 'linear':
-        # Create a similar plot for linear fits if needed
-        pass
+    fig2.add_trace(
+        go.Scatter(x=fit_results_df['Profile_name'], y=fit_results_df['Area (mm²)'], mode='lines+markers',
+                   name="Area (mm²)", line=dict(color='green')))
+    fig2.update_yaxes(title_text="Area (mm²)", range=area_y_range)
+    fig2.update_layout(
+        title=f"{title} - Area vs Z coordinate",
+        xaxis_title="Profile Name",
+        plot_bgcolor='white',
+        xaxis=dict(showgrid=True, gridcolor='lightgrey'),
+        yaxis=dict(showgrid=True, gridcolor='lightgrey')
+    )
+
+    if stats_df is not None and 'Area (mm²)' in stats_df.columns:
+        mean_area = stats_df.loc['mean', 'Area (mm²)']
+        fig2.add_hline(y=mean_area, line=dict(color='green', dash="dash"))
+
+    fig2.show()
+
+    # Third figure: Box plots for Amplitude, Sigma, and Mean (mu)
+    fig3 = sp.make_subplots(rows=1, cols=3,
+                            subplot_titles=["Amplitude (a)", "Sigma (σ)", "Mean (mu)"])
+
+    # Compute y-ranges for each box plot
+    amplitude_range = [amplitude_min - y_pad * abs(amplitude_max - amplitude_min),
+                       amplitude_max + y_pad * abs(amplitude_max - amplitude_min)]
+    mean_min, mean_max = fit_results_df['Mean (mu)'].min(), fit_results_df['Mean (mu)'].max()
+    mean_range = [mean_min - y_pad * abs(mean_max - mean_min), mean_max + y_pad * abs(mean_max - mean_min)]
+    sigma_range = [sigma_min - y_pad * abs(sigma_max - sigma_min), sigma_max + y_pad * abs(sigma_max - sigma_min)]
+
+    # Box plot for Amplitude
+    fig3.add_trace(go.Box(y=fit_results_df['Amplitude (a)'], name="Amplitude (a)", marker_color='red'), row=1, col=1)
+    fig3.update_yaxes(range=amplitude_range, showgrid=True, gridcolor='lightgrey', row=1, col=1)
+
+    # Box plot for Std Dev (σ)
+    fig3.add_trace(go.Box(y=fit_results_df['Std Dev (σ)'].abs(), name="Std Dev (σ)", marker_color='green'),
+                   row=1, col=2)
+    fig3.update_yaxes(range=sigma_range, showgrid=True, gridcolor='lightgrey', row=1, col=2)
+
+    # Box plot for Mean (mu)
+    fig3.add_trace(go.Box(y=fit_results_df['Mean (mu)'], name="Mean (mu)", marker_color='blue'), row=1, col=3)
+    fig3.update_yaxes(range=mean_range, showgrid=True, gridcolor='lightgrey', row=1, col=3)
+
+    fig3.update_layout(
+        title=f"{title} - Distribution of Fitting Parameters",
+        height=400,
+        showlegend=False,
+        plot_bgcolor='white',
+    )
+    fig3.show()
+
+    # Display table with rounded stats
+    if stats_df is not None:
+        stats_display = stats_df[['Parameter', 'Mean', 'Standard Deviation']].round(2)
+        print("\nSummary Statistics (rounded to 2 decimal places):\n")
+        display(stats_display)
+
+    if open_html:
+        pio.write_html(fig1, file="amplitude_sigma_plot.html", auto_open=True)
+        pio.write_html(fig2, file="area_plot.html", auto_open=True)
+        pio.write_html(fig3, file="box_plot.html", auto_open=True)

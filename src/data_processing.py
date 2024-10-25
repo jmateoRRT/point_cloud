@@ -2,19 +2,17 @@ import copy
 import math
 from typing import Union, List
 
-import pandas as pd
 import json
-from scipy.interpolate import interp1d
-
-from tqdm import tqdm
-
-from src.helper_plotting import plot_xy_profiles, plot_profiles_with_horizontal_line, plot_xyz_profiles, \
-    plot_fit_results
-from src import logger
 import numpy as np
+import pandas as pd
 
-from src.helper_functions import _displace_helper, _apply_rotation, show_methods, fit_profiles_to_curve, \
-    _find_closest
+from src.helper_functions import _get_z_intermediate_values, _calculate_z_limits, _read_from_txt, _interpolate_df, \
+    displace_df
+from src.helper_plotting import plot_xy_profiles, plot_profiles_with_horizontal_line, plot_fit_results
+from src import logger
+
+from src.helper_functions import _displace_profiles, _apply_rotation, show_methods, fit_profiles_to_curve, \
+    find_closest, filter_dataframe, rotate_dataframe, generate_profiles
 from pathlib import Path
 
 from IPython.display import display
@@ -23,199 +21,130 @@ from IPython.display import display
 class DataSetXYZ:
     """
     A class to handle operations for analyzing point cloud 3D data.
-    This class provides functionality to read a dataset from a file, generate profile information
+    This class provides functionality to read a dataset from a file, generate profile information,
     based on x and z coordinates, and perform analysis such as selection, filtering, and rotation.
     """
 
     def __init__(self, filepath: str = None, column_names: list = None):
         """
-        Initialize the DataSet instance and load the data if a file path is provided.
+        Initialize the DataSetXYZ instance and load the data if a file path is provided.
 
         Parameters:
         - filepath (str): Path to the data file (optional).
         - column_names (list): List of column names for the dataset (default ['x', 'z', 'y', 'scalar']).
+        - x_res (float): Resolution for X-axis interpolation.
+        - z_res (int): Resolution for Z-axis interpolation.
         """
         if column_names is None:
             column_names = ['x', 'z', 'y', 'scalar']
-        self.df = pd.DataFrame()  # Holds the dataset
-        self.profiles = {}
-        self.ZY_profiles = {}
-        self.z_values = []  # Info about Z profiles
-        self.selected_z_list = []  # Holds selected z_list
-        self.fit_results_df = None  # Stores curve fitting results
-
-        logger.info("Initializing DataSetXYZ class...")
+        self.df_original = pd.DataFrame()  # Holds the original dataset
+        self.df_interpolated = pd.DataFrame()  # Holds the interpolated dataset
+        self.XY_profiles_original = {}  # Dict to store XY profiles
+        self.XY_profiles = {}  # Dict to store XY profiles
+        self.ZY_profiles = {}  # Dict to store ZY profiles
+        self.z_values_original = np.array([])  # Info about Z profiles
+        self.z_values = np.array([])  # Info about Z profiles
+        self.z_list_selected = []  # Holds selected z_list
+        self.source_selected = ""
+        self.fit_results = None  # Stores curve fitting results
+        self.profiles_fitted = {}
+        self.stats_gauss = None
+        self.file_name = "DataSet"
 
         if filepath:
             self.filepath = filepath
-            self.df = self._read_from_txt(self.filepath, column_names)
+            self.df_original = _read_from_txt(self.filepath, column_names)
+            self._generate_profiles()
+            self.file_name = Path(filepath).stem
 
-        self._generate_z_values()
-        self.__repr__()
-
-    def __repr__(self):
+    def _generate_profiles(self):
         """
-        Provide a string representation of the DataSet instance, summarizing profile information.
+        Create XY profiles (along the Z axis) and ZY profiles (along the X axis),
+        and store them in a dictionary for both original and interpolated data.
         """
-        if self.df.empty:
-            return "Dataset is empty."
-        self.selected_z_list = []
-        self.select()
-        self._generate_z_values()  # Ensure profile info is up to date
+        if not self.df_original.empty and not self.XY_profiles_original:
+            logger.info("Generating XY profiles from original DataFrame")
+            self.XY_profiles_original = generate_profiles(self.df_original, 'z')
+            self.z_values_original = np.sort(self.df_original['z'].unique())
+            info = (f"There are {self.z_values_original.size} XY original profiles along the Z coordinate. "
+                    f"The Z range is [{self.z_values_original.min()}, {self.z_values_original.max()}].")
+            print(info)
 
-        info = (f"There are {self.z_values.size} XY profiles along the Z coordinate. "
-                f"The Z range is {self.z_values.min()}, {self.z_values.max()}.")
-        print(info)
-        return info
+        if not self.df_interpolated.empty and not self.XY_profiles:
+            logger.info("Generating XY profiles from interpolated DataFrame")
+            self.XY_profiles = generate_profiles(self.df_interpolated, 'z')
+            self.ZY_profiles = generate_profiles(self.df_interpolated, 'x')
+            self.z_values = np.sort(self.df_interpolated['z'].unique())
+            info = (f"There are {self.z_values.size} XY interpolated profiles along the Z coordinate. "
+                    f"The Z range is [{self.z_values.min()}, {self.z_values.max()}].")
+            print(info)
 
-    def _read_from_txt(self, filepath: str, column_names: list) -> pd.DataFrame:
+    def _reset_calculations(self):
+        self.df_interpolated = pd.DataFrame()  # Reset interpolated data
+        self.XY_profiles = {}
+        self.ZY_profiles = {}
+
+        self.XY_profiles_original = {}  # Reset original profiles
+        logger.info("Original data has been modified. Interpolation has to be performed again.")
+
+    def select(self, samples: Union[int, str] = 10, z_range: tuple[float, float] = None, original: bool = False):
         """
-        Read the dataset from a file and load it into a pandas DataFrame.
+        Select the Z values for profiles to plot or analyze.
 
         Parameters:
-        - filepath (str): Path to the dataset file.
-        - column_names (list): List of column names for the dataset.
-
-        Returns:
-        - pd.DataFrame: DataFrame containing the dataset.
-        """
-        logger.info(f'Reading data from "{Path(filepath).name}"...')
-        df = pd.read_csv(filepath, sep=r'\s+', header=None, names=column_names)
-
-        if len(column_names) != df.shape[1]:
-            logger.warning(f"Expected {len(column_names)} columns but found {df.shape[1]}.")
-
-        if "z" not in column_names:
-            df['z'] = 0  # Add default z-coordinate for 2D data
-            logger.info('Added a new column with z=0 for 2D data.')
-
-        return df
-
-    def _generate_z_values(self):
-        """
-        Calculate and store information about the XY profiles along the Z axis.
-        """
-        if self.df.empty:
-            return "Dataset is empty."
-
-        self.z_values = np.sort(self.df['z'].unique())
-
-
-    def _get_z_intermediate_values(self, samples: int):
-        """
-        Get intermediate Z values by interpolating between the min and max Z coordinates.
-
-        Parameters:
-        - samples_number (int): Number of interpolated Z values to generate.
-
-        Returns:
-        - list: List of interpolated Z values.
-        """
-        min_z, max_z = self.df['z'].min(), self.df['z'].max()
-        interpolated_values = np.linspace(min_z, max_z, samples)
-        z_coord_list = [_find_closest(self.z_values, z) for z in interpolated_values]
-        return z_coord_list
-
-    def _add_df_to_profiles(self, z_list: list):
-        # Filter out profiles that already exist
-        z_list_filtered = [z for z in z_list if z not in self.profiles]
-
-        # Check if there are no profiles to process
-        if not z_list_filtered:
-            return  # Exit the method if no profiles need to be processed
-
-        # Use tqdm to show a progress bar for the filtered list
-        for z in tqdm(z_list_filtered, desc="Processing selected profiles"):
-            # Filter the DataFrame for the current 'z' value
-            df_filtered = self.df.loc[self.df['z'] == z]
-            # Drop the 'z' column and assign it back to df_filtered
-            df_filtered = df_filtered.drop(columns='z')
-
-            # Check if the filtered DataFrame is empty
-            if df_filtered.empty:
-                logger.warning(f"No data found for Z={z}.")
-            else:
-                self.profiles[z] = df_filtered
-
-    def select(self, z_list: Union[str, List[float], None] = None, samples: int = 10):
-        """
+        - samples (Union[int, str]): Number of Z values to select within the z_range, or 'all' to select all values.
+        - z_range (Tuple[float, float], optional): Tuple specifying (min, max) range of Z values to select.
+        - original (bool): If True, uses original data (df_original). If False, uses interpolated data (df_interpolated).
         """
 
-        # Select z_list based on its value
-        if z_list == "all":
-            # Get all unique Z values from the dataset
-            selected_z_list = sorted(self.df['z'].unique())
-
-        elif z_list is None:
-            # Get intermediate Z values if no z_list is provided
-            selected_z_list = self._get_z_intermediate_values(samples)
-
-        elif z_list is List:
-            # Get closest Z values for the provided z_list
-            selected_z_list = [_find_closest(self.z_values, z) for z in z_list]
+        # Determine the data source based on 'original' flag
+        if original:
+            df, z_values = self.df_original, self.z_values_original
         else:
-            logger.warning('Argument z_list must be either a list, "all" or None')
+            if self.df_interpolated.empty:
+                logger.info("Notice: Interpolated data is not available. Original data will be selected. "
+                            "You may want to perform interpolation using the 'interpolate' method.")
+                df, z_values = self.df_original, self.z_values_original
+                original = True
+            else:
+                df, z_values = self.df_interpolated, self.z_values
+
+        # Check if the selected data is available
+        if df.empty:
+            logger.warning("No data available. Please ensure data is loaded.")
             return
 
-        if selected_z_list == self.selected_z_list:
-            return self
+        # Ensure profiles are generated if necessary
+        self._generate_profiles()
+
+        # Apply z_range filter if provided
+        if z_range is not None:
+            z_min, z_max = z_range
+            z_values = [z for z in z_values if z_min <= z <= z_max]
+
+        # Select Z values based on samples input
+        if samples == "all":
+            selected_z_list = sorted(z_values)
+        elif isinstance(samples, int) and samples > 0:
+            selected_z_list = _get_z_intermediate_values(df, z_values, samples)
         else:
-            self.selected_z_list = selected_z_list
-            self._add_df_to_profiles(self.selected_z_list)
-            return self
+            logger.warning('Argument samples must be a positive integer or "all".')
+            return
 
-    def extract_ZY_profiles(self, x_list: list[float]) -> dict:
-        """
-        Extracts ZY profiles from a 3D point cloud DataFrame based on given x coordinates.
+        # Store the selected Z list
+        self.z_list_selected = selected_z_list
+        self.source_selected = "original" if original else "interpolated"  # Track last selection
+        return self
 
-        Parameters:
-            x_list (list[float]): List of x coordinates for which ZY profiles are extracted.
+    def interpolate(self, x_res: float = 0.1, z_res: int = 0.1):
+        """Re-perform the interpolation matrix based on given resolution"""
+        self.XY_profiles = {}
+        self.ZY_profiles = {}
+        self.source_selected = ""
 
-        Returns:
-            dict: A dictionary where each key is an x coordinate from x_list, and the value is
-                  a DataFrame with 'z' and 'y' columns representing the 2D ZY profile.
-        """
-        # Dictionary to store the result
-        ZY_profiles = {}
+        self.df_interpolated = _interpolate_df(self.df_original, x_res, z_res)
 
-        # Extract unique z values from the DataFrame (since they are consistent)
-        unique_z = self.z_values
-
-        for x in x_list:
-            # Filter DataFrame for rows where x is close to the desired value, or interpolate
-            df_at_x = self.df[self.df['x'] == x]
-
-            if not df_at_x.empty:
-                # If exact x exists, simply take its corresponding Z and Y values
-                zy_profile = df_at_x[['z', 'y']]
-            else:
-                # If exact x doesn't exist, interpolate
-                # Group by z and interpolate across x values to get the desired y values for this x
-                interpolated_y = []
-
-                for z in unique_z:
-                    df_at_z = self.df[self.df['z'] == z]  # All points at the current z
-                    if len(df_at_z) > 1:
-                        # Interpolation only if we have enough x points
-                        interp_func = interp1d(df_at_z['x'], df_at_z['y'], fill_value='extrapolate')
-                        y_interp = interp_func(x)  # Interpolate y value for this x
-                    else:
-                        # If there's not enough data for interpolation, we may need to handle it
-                        y_interp = df_at_z['y'].values[0]  # Fallback to using the closest available y
-
-                    interpolated_y.append(y_interp)
-
-                # Create the profile DataFrame for this x
-                zy_profile = pd.DataFrame({
-                    'z': unique_z,
-                    'y': interpolated_y
-                })
-
-            # Store the DataFrame in the dictionary with x as the key
-            ZY_profiles[x] = zy_profile
-            self.ZY_profiles[x] = zy_profile
-
-        return ZY_profiles
+        self._generate_profiles()  # Re-generate profiles after interpolation
 
     def copy_class(self):
         """
@@ -229,72 +158,32 @@ class DataSetXYZ:
 
         # Deep copy all attributes from the current instance to the new instance
         dataset_copy.__dict__ = copy.deepcopy(self.__dict__)
+        logger.info("DataSetXYZ class copied")
 
         return dataset_copy
 
     def filter(self, xlim: tuple = None, ylim: tuple = None, zlim: tuple = None):
-        """
-        Filter the dataset based on x, y, and z coordinate ranges.
+        """Filter the dataset based on x, y, and z coordinate ranges."""
+        self.df_original = filter_dataframe(self.df_original, xlim, ylim, zlim)
 
-        Parameters:
-        - xlim (tuple): Range for the 'x' coordinate as (min, max).
-        - ylim (tuple): Range for the 'y' coordinate as (min, max).
-        - zlim (tuple): Range for the 'z' coordinate as (min, max).
-
-        Returns:
-        - self: The filtered DataSet instance.
-        """
-        filtered_df = self.df
-
-        if xlim:
-            filtered_df = filtered_df[(filtered_df['x'] >= xlim[0]) & (filtered_df['x'] <= xlim[1])]
-
-        if ylim:
-            filtered_df = filtered_df[(filtered_df['y'] >= ylim[0]) & (filtered_df['y'] <= ylim[1])]
-
-        if zlim:
-            filtered_df = filtered_df[(filtered_df['z'] >= zlim[0]) & (filtered_df['z'] <= zlim[1])]
-
-        self.df = filtered_df
-        self.profiles = {}
-
-        logger.info("Data has been filtered.")
-        self.__repr__()
+        self._reset_calculations()
         return self
 
     def rotate(self, angle: float):
-        """
-        Rotate all profiles in the XY plane by a specified angle (in radians).
+        """Rotate all profiles in the XY plane by a specified angle (in radians)."""
+        self.df_original = rotate_dataframe(self.df_original, angle)
 
-        Parameters:
-        - angle (float): The rotation angle in radians.
-
-        Returns:
-        - self: The instance with rotated profiles.
-        """
-        cos_theta = np.cos(angle)
-        sin_theta = np.sin(angle)
-
-        x_new = self.df['x'] * cos_theta - self.df['y'] * sin_theta
-        y_new = self.df['x'] * sin_theta + self.df['y'] * cos_theta
-
-        self.df['x'], self.df['y'] = x_new, y_new
-        logger.info(f"Profiles have been rotated by {np.degrees(angle)} degrees.")
-
-        self.profiles = {}
-        self.ZY_profiles = {}
-
-        self.__repr__()
+        self._reset_calculations()
         return self
 
     def export_to_json(self, output_file='profiles.json'):
         """Exports profiles and fit results to a JSON file."""
-        profiles_to_export = self.profiles
+        profiles_to_export = self.XY_profiles
         try:
             # Convert profiles and fit results to dictionaries
             XY_profiles_dict = {name: df.to_dict(orient='list') for name, df in profiles_to_export.items()}
             # Convert the main DataFrame to a dictionary
-            df_dict = self.df.to_dict(orient='list')
+            df_dict = self.df_interpolated.to_dict(orient='list')
 
             ZY_profiles_dict = {name: df.to_dict(orient='list') for name, df in self.ZY_profiles.items()}
             # fit_results_dict = self.fit_results_df.to_dict(orient='list')  # Convert fit_results_df to dict
@@ -314,44 +203,65 @@ class DataSetXYZ:
         except Exception as e:
             logger.error(f"Error exporting profiles and fit results to JSON: {e}")
 
-    def displace_along_y(self, offset: float):
+    def displace_along_y(self, offset: float = 0):
         """
         Displace all profiles in the Y direction by a given offset.
         Parameters:
         - offset (float): The amount to displace the Y values.
         """
-        self.df['y'] += offset
-        logger.info(f"Displaced profiles along the Y-axis by {offset} units.")
-        self.profiles = {}
-        self.ZY_profiles = {}
-        self.__repr__()
+        self.df_original = displace_df(self.df_original, offset, 'y')
+        self._reset_calculations()
+
         return self
 
-    def displace_along_x(self, offset: float):
+    def displace_along_x(self, offset: float = 0):
         """
         Displace all profiles in the X direction by a given offset.
         Parameters:
         - offset (float): The amount to displace the X values.
         """
-        self.df['x'] += offset
-        logger.info(f"Displaced profiles along the X-axis by {offset} units.")
-        self.profiles = {}
-        self.ZY_profiles = {}
-        self.__repr__()
+        self.df_original = displace_df(self.df_original, offset, 'x')
+        self._reset_calculations()
+
         return self
 
-    def plot(self, xlim: tuple = None, ylim: tuple = None, title: str = "2D profiles", open_fig: bool = False,
+    def plot(self, xlim: tuple = None, ylim: tuple = None, title: str = None, open_fig: bool = False,
              only_fit: bool = False):
         """
-        Plot the selected profiles in the XY plane.
+        Plot the selected profiles in the XY plane. The source is determined based on the last selection made.
 
         Parameters:
-        - xlim (tuple): X-axis limits for the plot.
-        - ylim (tuple): Y-axis limits for the plot.
-        - title (str): Plot title (default "2D profiles").
-        - open_fig (bool): Whether to open the figure window (default False).
+        - xlim (tuple): Limits for the x-axis.
+        - ylim (tuple): Limits for the y-axis.
+        - title (str): Title of the plot.
+        - open_fig (bool): Whether to open the figure automatically (default False).
+        - only_fit (bool): Whether to plot only the fitting curve (default False).
         """
-        profiles_to_plot = {z: self.profiles[z] for z in self.selected_z_list if z in self.profiles}
+
+        title = self.file_name if not title else None
+
+        self.select() if not self.z_list_selected else None
+        # Determine source from the last selection
+        source = self.source_selected
+
+        # Fallback to original if interpolated data is unavailable
+        if source == "interpolated" and self.df_interpolated.empty:
+            logger.info("No interpolated data found. Plotting original data.")
+            source = "original"
+
+        profiles_mapping = {
+            "original": self.XY_profiles_original,
+            "interpolated": self.XY_profiles
+        }
+
+        profiles_to_plot = {z: profiles_mapping[source][z] for z in self.z_list_selected if
+                            z in profiles_mapping[source]}
+
+        title_mapping = {
+            "original": f"{title} - Original data",
+            "interpolated": f"{title} - Interpolated data"
+        }
+        title = title_mapping[source]
 
         if profiles_to_plot:
             plot_xy_profiles(profiles_to_plot, xlim, ylim, title, open_fig, only_fit)
@@ -359,14 +269,18 @@ class DataSetXYZ:
             logger.info("No profiles selected. Nothing to plot.")
 
     def plotZY(self, xlim: tuple = None, ylim: tuple = None, title: str = "ZY profiles", open_fig: bool = False,
-               only_fit: bool = False, x_list: list =None):
+               only_fit: bool = False, x_list: list = None):
+
+        if self.df_interpolated.empty:
+            logger.info("Interpolated data not found. It will be performed now")
+            self.interpolate()
 
         if x_list is None:
             x_list = [0]
-        profiles_to_plot = self.extract_ZY_profiles(x_list)
+        profiles_to_plot = {x: self.ZY_profiles[x] for x in x_list if x in self.ZY_profiles}
         plot_xy_profiles(profiles_to_plot, xlim, ylim, title, open_fig, only_fit, ZY=True)
 
-    def fit_to_curve(self, plot: bool = False, p0: list = None, maxfev=2000, bounds=(-np.inf, np.inf)):
+    def fit_to_curve(self, open_html: bool = False, title: str = None, p0: list = None, maxfev=2000, bounds=(-np.inf, np.inf)):
         """
         Fit selected profiles to a curve.
 
@@ -376,21 +290,17 @@ class DataSetXYZ:
         - maxfev (int): Maximum function evaluations (default 2000).
         - bounds (tuple): Bounds for the fitting parameters (default (-np.inf, np.inf)).
         """
-        profiles_to_fit = {z: self.profiles[z] for z in self.selected_z_list if z in self.profiles}
-        profiles_fitted, self.fit_results_df = fit_profiles_to_curve(profiles_to_fit, plot, p0, maxfev, bounds)
+        title = self.file_name if not title else None
+        profiles_to_fit = {z: self.XY_profiles[z] for z in self.z_list_selected if z in self.XY_profiles}
+        self.profiles_fitted, self.fit_results, self.stats_gauss = fit_profiles_to_curve(profiles_to_fit, open_html,
+                                                                                         title, p0, maxfev, bounds)
 
-    def plot_XYZ(self):
-        """
-        Plot the dataset in 3D (XYZ).
-        """
-        # TODO
-        plot_xyz_profiles(self.df)
+    def plot_fitted(self):
 
-    def show_methods(self):
-        """
-        Display the available methods and their descriptions.
-        """
-        show_methods(self)
+        profiles_to_plot = {z: self.profiles_fitted[z] for z in self.z_list_selected if z in self.profiles_fitted}
+        plot_xy_profiles(profiles_to_plot, title="Fit to Gaussian curve")
+
+
 
 
 class ProfilesXY:
@@ -656,13 +566,13 @@ class ProfilesXY:
     def displace_along_x(self, value: float):
         """Displaces selected profiles or all profiles along the X axis."""
         profiles_to_displace = self._get_profiles()
-        _displace_helper(profiles_to_displace, 'x', value)
+        _displace_profiles(profiles_to_displace, 'x', value)
         return self
 
     def displace_along_y(self, value: float):
         """Displaces selected profiles or all profiles along the Y axis."""
         profiles_to_displace = self._get_profiles()
-        _displace_helper(profiles_to_displace, 'y', value)
+        _displace_profiles(profiles_to_displace, 'y', value)
         return self
 
     def plot(self, xlim: tuple = None, ylim: tuple = None, title: str = None, open_fig: bool = False, only_fit=False):
