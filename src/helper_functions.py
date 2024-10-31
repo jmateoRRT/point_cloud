@@ -152,7 +152,7 @@ def linear_function(x, m, c):
     return m * x + c
 
 
-def fit_profiles_to_curve(profiles: dict, open_html: bool = False, title=None, p0: list = None, maxfev=2000, bounds=(-np.inf, np.inf)):
+def fit_profiles_to_curve(profiles: dict, open_html: bool = False, title=None, fix_axis: bool = False, p0: list = None, maxfev=2000, bounds=(-np.inf, np.inf), XYmode: bool = False):
     """
     Performs Gaussian curve fitting for the given profiles and updates the profiles with fitted curves.
 
@@ -166,7 +166,6 @@ def fit_profiles_to_curve(profiles: dict, open_html: bool = False, title=None, p
     - fit_results_df: DataFrame containing the fitting parameters for each profile and summary statistics.
     """
     fit_results = []
-    plot = False
 
     for name, df in profiles.items():
         # Make sure df is a copy, not a slice
@@ -203,25 +202,34 @@ def fit_profiles_to_curve(profiles: dict, open_html: bool = False, title=None, p
     fit_results_df['Area (mm²)'] = fit_results_df.apply(
         lambda row: row['Amplitude (a)'] * row['Std Dev (σ)'] * np.sqrt(2 * np.pi), axis=1)
 
-    # Add statistical summary (mean and std deviation of each parameter)
-    param_stats = {
-        'Parameter': ['Amplitude (a)', 'Std Dev (σ)', 'Mean (mu)'],
-        'Mean': [fit_results_df['Amplitude (a)'].mean(),
-                 fit_results_df['Std Dev (σ)'].mean(),
-                 fit_results_df['Mean (mu)'].mean()],
-        'Standard Deviation': [fit_results_df['Amplitude (a)'].std(),
-                               fit_results_df['Std Dev (σ)'].std(),
-                               fit_results_df['Mean (mu)'].std()]
-    }
-    stats_df = pd.DataFrame(param_stats)
+    if not XYmode:
+        # Compute min and max z-values based on profile names and the count of profiles
+        z_values = fit_results_df['Profile_name'].astype(float)
+        min_z, max_z = z_values.min(), z_values.max()
+        profile_count = len(fit_results_df)
 
-    if plot:
-        # Plot profiles with fitted curves
-        plot_xy_profiles(profiles, title="Fit to Gaussian curve")
+        # Prepare stats summary including number of profiles and z range
+        param_stats = {
+            'Parameter': ['Profile count and Z-range', 'Amplitude (a)', 'Std Dev (σ)', 'Mean (mu)', 'Area (mm²)'],
+            'Mean': [f"{profile_count} profiles",
+                     fit_results_df['Amplitude (a)'].mean(),
+                     fit_results_df['Std Dev (σ)'].mean(),
+                     fit_results_df['Mean (mu)'].mean(),
+                     fit_results_df['Area (mm²)'].mean()],
+            'Standard Deviation': [f"Z range: ({min_z}, {max_z})",
+                                   fit_results_df['Amplitude (a)'].std(),
+                                   fit_results_df['Std Dev (σ)'].std(),
+                                   fit_results_df['Mean (mu)'].std(),
+                                   fit_results_df['Area (mm²)'].std()]
+        }
 
-    plot_fit_results(fit_results_df, stats_df, open_html, title)
+        fit_overview = pd.DataFrame(param_stats)
+    else:
+        fit_overview = None
 
-    return profiles, fit_results_df, stats_df
+    plot_fit_results(fit_results_df, fit_overview, open_html, title, fix_axis)
+
+    return profiles, fit_results_df, fit_overview
 
 
 def generate_profiles(df, column='z'):

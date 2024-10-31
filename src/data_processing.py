@@ -21,26 +21,25 @@ from IPython.display import display
 class DataSetXYZ:
     """
     A class to handle operations for analyzing point cloud 3D data.
-    This class provides functionality to read a dataset from a file, generate profile information,
-    based on x and z coordinates, and perform analysis such as selection, filtering, and rotation.
+    This class provides functionality to read a dataset from a file or JSON,
+    generate profile information, and perform various data manipulations.
     """
 
     def __init__(self, filepath: str = None, column_names: list = None):
         """
-        Initialize the DataSetXYZ instance and load the data if a file path is provided.
+        Initialize the DataSetXYZ instance and load the data from a txt or JSON file.
 
         Parameters:
-        - filepath (str): Path to the data file (optional).
+        - filepath (str): Path to the data file (txt or JSON).
         - column_names (list): List of column names for the dataset (default ['x', 'z', 'y', 'scalar']).
-        - x_res (float): Resolution for X-axis interpolation.
-        - z_res (int): Resolution for Z-axis interpolation.
         """
         if column_names is None:
             column_names = ['x', 'z', 'y', 'scalar']
+
         self.df_original = pd.DataFrame()  # Holds the original dataset
         self.df_interpolated = pd.DataFrame()  # Holds the interpolated dataset
         self.XY_profiles_original = {}  # Dict to store XY profiles
-        self.XY_profiles = {}  # Dict to store XY profiles
+        self.XY_profiles_interpolated = {}  # Dict to store XY profiles
         self.ZY_profiles = {}  # Dict to store ZY profiles
         self.z_values_original = np.array([])  # Info about Z profiles
         self.z_values = np.array([])  # Info about Z profiles
@@ -48,20 +47,55 @@ class DataSetXYZ:
         self.source_selected = ""
         self.fit_results = None  # Stores curve fitting results
         self.profiles_fitted = {}
-        self.stats_gauss = None
+        self.fit_overview = None
         self.file_name = "DataSet"
 
         if filepath:
             self.filepath = filepath
-            self.df_original = _read_from_txt(self.filepath, column_names)
-            self._generate_profiles()
-            self.file_name = Path(filepath).stem
+            file_extension = Path(filepath).suffix.lower()
+
+            # Load data based on file type
+            if file_extension == ".json":
+                self._from_json(filepath)
+            elif file_extension == ".txt":
+                self.df_original = _read_from_txt(filepath, column_names)
+                self._generate_profiles()
+                self.file_name = Path(filepath).stem
+            else:
+                raise ValueError("Unsupported file format. Please provide a .txt or .json file.")
+
+    @classmethod
+    def _from_json(cls, json_path: str):
+        """
+        Initialize an instance of DataSetXYZ from a JSON file.
+
+        Parameters:
+        - json_path (str): Path to the JSON file with instance data.
+        """
+        with open(json_path, 'r') as json_file:
+            data = json.load(json_file)
+
+        # Create an instance and populate it with data from JSON
+        instance = cls()
+        if data.get('df_original'):
+            instance.df_original = pd.DataFrame.from_dict(data['df_original'])
+        if data.get('df_interpolated'):
+            instance.df_interpolated = pd.DataFrame.from_dict(data['df_interpolated'])
+        instance.XY_profiles_original = data.get('XY_profiles_original', {})
+        instance.XY_profiles_interpolated = data.get('XY_profiles', {})
+        instance.ZY_profiles = data.get('ZY_profiles', {})
+        instance.z_values = np.array(data.get('z_values', []))
+        instance.fit_results = data.get('fit_results')
+        instance.fit_overview = data.get('stats_gauss')
+        instance.file_name = data.get('file_name', "DataSet")
+        print(f"DataSetXYZ instance initialized from {json_path}")
+        return instance
 
     def _generate_profiles(self):
         """
-        Create XY profiles (along the Z axis) and ZY profiles (along the X axis),
-        and store them in a dictionary for both original and interpolated data.
+        Generate XY and ZY profiles from the dataset if they haven't been generated.
         """
+
         if not self.df_original.empty and not self.XY_profiles_original:
             logger.info("Generating XY profiles from original DataFrame")
             self.XY_profiles_original = generate_profiles(self.df_original, 'z')
@@ -70,9 +104,9 @@ class DataSetXYZ:
                     f"The Z range is [{self.z_values_original.min()}, {self.z_values_original.max()}].")
             print(info)
 
-        if not self.df_interpolated.empty and not self.XY_profiles:
+        if not self.df_interpolated.empty and not self.XY_profiles_interpolated:
             logger.info("Generating XY profiles from interpolated DataFrame")
-            self.XY_profiles = generate_profiles(self.df_interpolated, 'z')
+            self.XY_profiles_interpolated = generate_profiles(self.df_interpolated, 'z')
             self.ZY_profiles = generate_profiles(self.df_interpolated, 'x')
             self.z_values = np.sort(self.df_interpolated['z'].unique())
             info = (f"There are {self.z_values.size} XY interpolated profiles along the Z coordinate. "
@@ -81,7 +115,7 @@ class DataSetXYZ:
 
     def _reset_calculations(self):
         self.df_interpolated = pd.DataFrame()  # Reset interpolated data
-        self.XY_profiles = {}
+        self.XY_profiles_interpolated = {}
         self.ZY_profiles = {}
 
         self.XY_profiles_original = {}  # Reset original profiles
@@ -92,7 +126,7 @@ class DataSetXYZ:
         Select the Z values for profiles to plot or analyze.
 
         Parameters:
-        - samples (Union[int, str]): Number of Z values to select within the z_range, or 'all' to select all values.
+        - samples (Union[int, str]): Number of Z values to select (default 10) within the z_range, or 'all' to select all values.
         - z_range (Tuple[float, float], optional): Tuple specifying (min, max) range of Z values to select.
         - original (bool): If True, uses original data (df_original). If False, uses interpolated data (df_interpolated).
         """
@@ -138,7 +172,7 @@ class DataSetXYZ:
 
     def interpolate(self, x_res: float = 0.1, z_res: int = 0.1):
         """Re-perform the interpolation matrix based on given resolution"""
-        self.XY_profiles = {}
+        self.XY_profiles_interpolated = {}
         self.ZY_profiles = {}
         self.source_selected = ""
 
@@ -176,32 +210,35 @@ class DataSetXYZ:
         self._reset_calculations()
         return self
 
-    def export_to_json(self, output_file='profiles.json'):
-        """Exports profiles and fit results to a JSON file."""
-        profiles_to_export = self.XY_profiles
-        try:
-            # Convert profiles and fit results to dictionaries
-            XY_profiles_dict = {name: df.to_dict(orient='list') for name, df in profiles_to_export.items()}
-            # Convert the main DataFrame to a dictionary
-            df_dict = self.df_interpolated.to_dict(orient='list')
+    def to_json(self, json_path: str = None):
+        """
+        Export the relevant attributes to a JSON file.
 
-            ZY_profiles_dict = {name: df.to_dict(orient='list') for name, df in self.ZY_profiles.items()}
-            # fit_results_dict = self.fit_results_df.to_dict(orient='list')  # Convert fit_results_df to dict
+        Parameters:
+        - json_path (str): Path where the JSON file will be saved.
+        """
+        json_path = self.file_name+".json" if not json_path else json_path
 
-            # Combine both dictionaries into one structure
-            export_data = {
-                "XY_profiles": XY_profiles_dict,
-                "fit_results": "",
-                "df": df_dict
-            }
+        # Prepare export_data with JSON-serializable formats
+        export_data = {
+            'df_original': self.df_original.to_dict(orient='list') if not self.df_original.empty else None,
+            'df_interpolated': self.df_interpolated.to_dict(orient='list') if not self.df_interpolated.empty else None,
+            'XY_profiles_original': {k: v.to_dict(orient='list') if isinstance(v, pd.DataFrame) else v
+                                     for k, v in self.XY_profiles_original.items()},
+            'XY_profiles': {k: v.to_dict(orient='list') if isinstance(v, pd.DataFrame) else v
+                            for k, v in self.XY_profiles_interpolated.items()},
+            'ZY_profiles': {k: v.to_dict(orient='list') if isinstance(v, pd.DataFrame) else v
+                            for k, v in self.ZY_profiles.items()},
+            'fit_results': self.fit_results.to_dict(orient="records"),
+            'fit_overview': self.fit_overview.to_dict(orient="records"),
+            'file_name': self.file_name
+        }
 
-            # Write the combined dictionary to the JSON file
-            with open(output_file, 'w') as f:
-                json.dump(export_data, f, indent=4)
+        # Write to JSON
+        with open(json_path, 'w') as json_file:
+            json.dump(export_data, json_file, indent=4)
+        print(f"Data exported to {json_path}")
 
-            logger.info(f"Profiles and fit results successfully exported to {output_file}.")
-        except Exception as e:
-            logger.error(f"Error exporting profiles and fit results to JSON: {e}")
 
     def displace_along_y(self, offset: float = 0):
         """
@@ -238,7 +275,7 @@ class DataSetXYZ:
         - only_fit (bool): Whether to plot only the fitting curve (default False).
         """
 
-        title = self.file_name if not title else None
+        title = self.file_name if not title else title
 
         self.select() if not self.z_list_selected else None
         # Determine source from the last selection
@@ -251,7 +288,7 @@ class DataSetXYZ:
 
         profiles_mapping = {
             "original": self.XY_profiles_original,
-            "interpolated": self.XY_profiles
+            "interpolated": self.XY_profiles_interpolated
         }
 
         profiles_to_plot = {z: profiles_mapping[source][z] for z in self.z_list_selected if
@@ -280,7 +317,7 @@ class DataSetXYZ:
         profiles_to_plot = {x: self.ZY_profiles[x] for x in x_list if x in self.ZY_profiles}
         plot_xy_profiles(profiles_to_plot, xlim, ylim, title, open_fig, only_fit, ZY=True)
 
-    def fit_to_curve(self, open_html: bool = False, title: str = None, p0: list = None, maxfev=2000, bounds=(-np.inf, np.inf)):
+    def fit_to_curve(self, open_html: bool = False, title: str = None, fix_axis: bool = False, p0: list = None, maxfev=2000, bounds=(-np.inf, np.inf)):
         """
         Fit selected profiles to a curve.
 
@@ -291,20 +328,20 @@ class DataSetXYZ:
         - bounds (tuple): Bounds for the fitting parameters (default (-np.inf, np.inf)).
         """
         title = self.file_name if not title else None
-        profiles_to_fit = {z: self.XY_profiles[z] for z in self.z_list_selected if z in self.XY_profiles}
-        self.profiles_fitted, self.fit_results, self.stats_gauss = fit_profiles_to_curve(profiles_to_fit, open_html,
-                                                                                         title, p0, maxfev, bounds)
+        profiles_to_fit = {z: self.XY_profiles_interpolated[z] for z in self.z_list_selected if z in self.XY_profiles_interpolated}
+        self.profiles_fitted, self.fit_results, self.fit_overview = fit_profiles_to_curve(profiles_to_fit, open_html,
+                                                                                          title, fix_axis, p0, maxfev, bounds)
 
-    def plot_fitted(self):
+    def plot_fitted(self, open_html: bool = False):
 
         profiles_to_plot = {z: self.profiles_fitted[z] for z in self.z_list_selected if z in self.profiles_fitted}
-        plot_xy_profiles(profiles_to_plot, title="Fit to Gaussian curve")
+        plot_xy_profiles(profiles_to_plot, open_html=open_html, title=self.file_name+" - Gauss fit")
 
 
 
 
 class ProfilesXY:
-    def __init__(self, txt_files: list = None, json_file: str = None, custom_dir: str = None):
+    def __init__(self, filepath_list: list = None, json_file: str = None):
         """
         Initializes the class by reading the first 2 columns (x, y) of the provided files,
         filtering out rows where both x and y are zero, and storing the data.
@@ -313,10 +350,10 @@ class ProfilesXY:
         self.profiles = {}
         self.fit_results_df = pd.DataFrame()  # It will store the curves fitted data when fit_to_curve is called
         self.selected_profiles = None  # Store selected profiles for method chaining
-        if txt_files:
-            self.import_txt_files(txt_files, custom_dir)
+        if filepath_list:
+            self.import_txt_files(filepath_list)
         if json_file:
-            self.import_from_json(json_file, custom_dir)
+            self.import_from_json(json_file)
 
     def _get_profiles(self):
         """Helper to get either selected profiles or all profiles if none are selected."""
@@ -354,7 +391,7 @@ class ProfilesXY:
         print("\nProfile Information:")
         display(df_info)
 
-    def fit_info(self):
+    def fit_info(self, open_html: bool = False, only_fit: bool = True):
         """
         """
         if self.fit_results_df.empty:
@@ -362,8 +399,8 @@ class ProfilesXY:
             return
 
         display(self.fit_results_df)
-        plot_fit_results(self.fit_results_df, fit_type='gaussian')
-        self.plot(only_fit=True)
+        plot_fit_results(self.fit_results_df)
+        self.plot(open_html=open_html, only_fit=only_fit)
 
     def subtract(self, profile1: str, profile2: str, delete_originals: bool = False, name: str = None):
         """
@@ -416,10 +453,13 @@ class ProfilesXY:
         return self
 
     def copy_class(self):
-        """Create a new instance with the same attributes (deep copy of profiles)."""
-        profiles_copy = ProfilesXY()
-        profiles_copy.profiles = copy.deepcopy(self.profiles)
-        return profiles_copy
+        """Create a new instance with the same attributes (deep copy)."""
+
+        profilesXY_copy = self.__class__()
+        # Deep copy all attributes from the current instance to the new instance
+        profilesXY_copy.__dict__ = copy.deepcopy(self.__dict__)
+        logger.info("Class copied")
+        return profilesXY_copy
 
     def list_profiles(self):
         """Returns a list of available profile names."""
@@ -458,20 +498,17 @@ class ProfilesXY:
             else:
                 logger.warning("fit_results_df is empty or 'Profile_name' column not found.")
 
-    def import_txt_files(self, filenames: list = None, custom_dir: str = None):
+    def import_txt_files(self, filepath_list: list = None):
         """Internal method to load and filter data from each file. It will read the first 2 columns [x,y]"""
-        if filenames is None:
-            logger.info(f"No filenames were given")
+        if filepath_list is None:
+            logger.info(f"No filepath list was given")
             return
 
-        # Use current working directory if no custom_dir is provided
-        directory = Path(custom_dir) if custom_dir else Path.cwd()
-
         successful_files = 0
-        for filename in filenames:
+        for filepath in filepath_list:
             try:
                 # Create full path using the directory (either custom or current)
-                path = directory / filename
+                path = Path(filepath)
 
                 # Strip extension to get the profile name
                 name = path.stem
@@ -495,9 +532,9 @@ class ProfilesXY:
                 self.profiles[name] = df_filtered
                 successful_files += 1
             except Exception as e:
-                logger.error(f"Error loading file {filename}: {e}")
+                logger.error(f"Error loading file {filepath}: {e}")
 
-        print(f"Loaded {successful_files} profiles out of {len(filenames)} files.")
+        print(f"Loaded {successful_files} profiles out of {len(filepath_list)} files.")
         self.info()
         return self
 
@@ -523,7 +560,7 @@ class ProfilesXY:
         except Exception as e:
             logger.error(f"Error exporting profiles and fit results to JSON: {e}")
 
-    def import_from_json(self, input_file='profiles.json', custom_dir=None):
+    def import_from_json(self, input_file='profiles.json'):
         """
         Imports profiles and fit results from a JSON file and appends them to the current profiles and fit_results_df.
 
@@ -533,7 +570,7 @@ class ProfilesXY:
         """
         try:
             # Create a Path object for the input file
-            input_path = Path(custom_dir) / input_file if custom_dir else Path(input_file)
+            input_path = Path(input_file)
 
             # Load the JSON file
             with input_path.open('r') as f:
@@ -575,13 +612,13 @@ class ProfilesXY:
         _displace_profiles(profiles_to_displace, 'y', value)
         return self
 
-    def plot(self, xlim: tuple = None, ylim: tuple = None, title: str = None, open_fig: bool = False, only_fit=False):
+    def plot(self, xlim: tuple = None, ylim: tuple = None, title: str = None, open_html: bool = False, only_fit=False):
         """Plots the currently selected profiles or all profiles by default."""
         profiles_to_plot = self._get_profiles()
 
-        plot_xy_profiles(profiles_to_plot, xlim, ylim, title, open_fig, only_fit)
+        plot_xy_profiles(profiles_to_plot, xlim, ylim, title, open_html, only_fit)
 
-    def rotate(self, angle=None, replace: bool = False):
+    def rotate(self, angle=None, replace: bool = True):
         profiles_to_filter = self._get_profiles()
         if not profiles_to_filter:
             logger.warning("No profiles available for filtering.")
@@ -632,13 +669,14 @@ class ProfilesXY:
 
         return self  # Return self to allow method chaining
 
-    def fit_to_curve(self, plot: bool = False, p0: list = None, maxfev=2000, bounds=(-np.inf, np.inf)):
+    def fit_to_curve(self, open_html: bool = False, p0: list = None, maxfev=2000, bounds=(-np.inf, np.inf)):
         """
         """
 
         profiles_to_fit = self._get_profiles()
-        self.profiles, self.fit_results_df = fit_profiles_to_curve(profiles_to_fit, plot, p0, maxfev, bounds)
-        self.fit_info()
+        self.profiles, self.fit_results_df, fit_overview = fit_profiles_to_curve(profiles_to_fit, open_html, None, False, p0, maxfev, bounds, XYmode= True)
+
+        display(self.fit_results_df)
 
     def horizontal_line(self, y_value, xlim: tuple = None, ylim: tuple = None):
         """

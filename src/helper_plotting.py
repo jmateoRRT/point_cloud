@@ -1,14 +1,11 @@
 import pandas as pd
 from holoviews.ipython import display
+import plotly.graph_objects as go
 import plotly.subplots as sp
 import plotly.io as pio
-import plotly.graph_objects as go
-import matplotlib.pyplot as plt
-import seaborn as sns
-
 
 def plot_xy_profiles(profiles: dict, xlim: tuple = None, ylim: tuple = None, title: str = None,
-                     open_fig: bool = False, only_fit: bool = False, ZY=False):
+                     open_html: bool = False, only_fit: bool = False, ZY=False):
     """
     Plots original profiles and optionally their fitted Gaussian curves using Plotly.
 
@@ -64,7 +61,7 @@ def plot_xy_profiles(profiles: dict, xlim: tuple = None, ylim: tuple = None, tit
         showlegend=True
     )
 
-    if open_fig:
+    if open_html:
         # Automatically open the plot in a new browser tab
         fig.write_html("temp_plot.html", auto_open=True)
 
@@ -172,10 +169,6 @@ def plot_profiles_with_horizontal_line(profiles, y_value, xlim=None, ylim=None):
     fig.show()
 
 
-def plot_zy_profiles(*args, tolerance_x_axis=0, save_path=None):
-    # TODO this function must plot ZY profiles
-    pass
-
 
 def get_standard_colors():
     """
@@ -188,7 +181,7 @@ def get_standard_colors():
     ]
 
 
-def plot_fit_results(fit_results_df, stats_df: pd.DataFrame = None, open_html=False, title='Gauss'):
+def plot_fit_results(fit_results_df, fit_overview: pd.DataFrame = None, open_html=False, title=None, fix_axis: bool = False):
     """
     Plots the fitting results and statistical summary using Plotly for interactive Gaussian fits.
 
@@ -197,12 +190,11 @@ def plot_fit_results(fit_results_df, stats_df: pd.DataFrame = None, open_html=Fa
     - stats_df: DataFrame containing mean and standard deviation of the fitting parameters.
     - open_html: Boolean to open the plot in HTML files for external viewing.
     - title: Optional string to prepend to plot titles.
+    - fix_axis: Boolean to fix the y-axis limits for the box plots.
     """
-    import plotly.graph_objects as go
-    import plotly.subplots as sp
-    import plotly.io as pio
 
-    y_pad = 0.4  # 40% padding for y-axis
+    title = "Gauss" if title is None else title
+    y_pad = 0.5  # 40% padding for y-axis
 
     # First figure: Amplitude and Sigma
     fig1 = sp.make_subplots(specs=[[{"secondary_y": True}]])
@@ -237,9 +229,9 @@ def plot_fit_results(fit_results_df, stats_df: pd.DataFrame = None, open_html=Fa
     )
 
     # Add reference lines if stats are provided
-    if stats_df is not None:
-        mean_amp = stats_df.loc['mean', 'Amplitude (a)'] if 'Amplitude (a)' in stats_df.columns else None
-        mean_sigma = stats_df.loc['mean', 'Std Dev (σ)'] if 'Std Dev (σ)' in stats_df.columns else None
+    if fit_overview is not None:
+        mean_amp = fit_overview.loc['mean', 'Amplitude (a)'] if 'Amplitude (a)' in fit_overview.columns else None
+        mean_sigma = fit_overview.loc['mean', 'Std Dev (σ)'] if 'Std Dev (σ)' in fit_overview.columns else None
         if mean_amp:
             fig1.add_hline(y=mean_amp, line=dict(color='red', dash="dash"), secondary_y=False)
         if mean_sigma:
@@ -265,51 +257,59 @@ def plot_fit_results(fit_results_df, stats_df: pd.DataFrame = None, open_html=Fa
         yaxis=dict(showgrid=True, gridcolor='lightgrey')
     )
 
-    if stats_df is not None and 'Area (mm²)' in stats_df.columns:
-        mean_area = stats_df.loc['mean', 'Area (mm²)']
+    if fit_overview is not None and 'Area (mm²)' in fit_overview.columns:
+        mean_area = fit_overview.loc['mean', 'Area (mm²)']
         fig2.add_hline(y=mean_area, line=dict(color='green', dash="dash"))
 
     fig2.show()
 
-    # Third figure: Box plots for Amplitude, Sigma, and Mean (mu)
-    fig3 = sp.make_subplots(rows=1, cols=3,
-                            subplot_titles=["Amplitude (a)", "Sigma (σ)", "Mean (mu)"])
+    if fit_overview is not None:
+        # Third figure: Box plots for Amplitude, Sigma, and Mean (mu)
+        fig3 = sp.make_subplots(rows=1, cols=3,
+                                subplot_titles=["Amplitude (a)", "Sigma (σ)", "Mean (mu)"])
 
-    # Compute y-ranges for each box plot
-    amplitude_range = [amplitude_min - y_pad * abs(amplitude_max - amplitude_min),
-                       amplitude_max + y_pad * abs(amplitude_max - amplitude_min)]
-    mean_min, mean_max = fit_results_df['Mean (mu)'].min(), fit_results_df['Mean (mu)'].max()
-    mean_range = [mean_min - y_pad * abs(mean_max - mean_min), mean_max + y_pad * abs(mean_max - mean_min)]
-    sigma_range = [sigma_min - y_pad * abs(sigma_max - sigma_min), sigma_max + y_pad * abs(sigma_max - sigma_min)]
+        # Compute y-ranges for each box plot, or set fixed ranges if fix_axis is True
+        amplitude_range = [-0.3, 0] if fix_axis else [
+            amplitude_min - y_pad * abs(amplitude_max - amplitude_min),
+            amplitude_max + y_pad * abs(amplitude_max - amplitude_min)]
+        sigma_range = [0, 6] if fix_axis else [
+            sigma_min - y_pad * abs(sigma_max - sigma_min),
+            sigma_max + y_pad * abs(sigma_max - sigma_min)]
+        mean_min, mean_max = fit_results_df['Mean (mu)'].min(), fit_results_df['Mean (mu)'].max()
+        mean_range = [-5, 5] if fix_axis else [
+            mean_min - y_pad * abs(mean_max - mean_min),
+            mean_max + y_pad * abs(mean_max - mean_min)]
 
-    # Box plot for Amplitude
-    fig3.add_trace(go.Box(y=fit_results_df['Amplitude (a)'], name="Amplitude (a)", marker_color='red'), row=1, col=1)
-    fig3.update_yaxes(range=amplitude_range, showgrid=True, gridcolor='lightgrey', row=1, col=1)
+        # Box plot for Amplitude
+        fig3.add_trace(go.Box(y=fit_results_df['Amplitude (a)'], name="Amplitude (a)", marker_color='red'), row=1, col=1)
+        fig3.update_yaxes(range=amplitude_range, showgrid=True, gridcolor='lightgrey', row=1, col=1)
 
-    # Box plot for Std Dev (σ)
-    fig3.add_trace(go.Box(y=fit_results_df['Std Dev (σ)'].abs(), name="Std Dev (σ)", marker_color='green'),
-                   row=1, col=2)
-    fig3.update_yaxes(range=sigma_range, showgrid=True, gridcolor='lightgrey', row=1, col=2)
+        # Box plot for Std Dev (σ)
+        fig3.add_trace(go.Box(y=fit_results_df['Std Dev (σ)'].abs(), name="Std Dev (σ)", marker_color='green'),
+                       row=1, col=2)
+        fig3.update_yaxes(range=sigma_range, showgrid=True, gridcolor='lightgrey', row=1, col=2)
 
-    # Box plot for Mean (mu)
-    fig3.add_trace(go.Box(y=fit_results_df['Mean (mu)'], name="Mean (mu)", marker_color='blue'), row=1, col=3)
-    fig3.update_yaxes(range=mean_range, showgrid=True, gridcolor='lightgrey', row=1, col=3)
+        # Box plot for Mean (mu)
+        fig3.add_trace(go.Box(y=fit_results_df['Mean (mu)'], name="Mean (mu)", marker_color='blue'), row=1, col=3)
+        fig3.update_yaxes(range=mean_range, showgrid=True, gridcolor='lightgrey', row=1, col=3)
 
-    fig3.update_layout(
-        title=f"{title} - Distribution of Fitting Parameters",
-        height=400,
-        showlegend=False,
-        plot_bgcolor='white',
-    )
-    fig3.show()
+        fig3.update_layout(
+            title=f"{title} - Distribution of Fitting Parameters",
+            height=400,
+            showlegend=False,
+            plot_bgcolor='white',
+        )
+        fig3.show()
 
     # Display table with rounded stats
-    if stats_df is not None:
-        stats_display = stats_df[['Parameter', 'Mean', 'Standard Deviation']].round(2)
+        stats_display = fit_overview[['Parameter', 'Mean', 'Standard Deviation']].round(2)
         print("\nSummary Statistics (rounded to 2 decimal places):\n")
         display(stats_display)
+
+    else:
+        fig3 = None
 
     if open_html:
         pio.write_html(fig1, file="amplitude_sigma_plot.html", auto_open=True)
         pio.write_html(fig2, file="area_plot.html", auto_open=True)
-        pio.write_html(fig3, file="box_plot.html", auto_open=True)
+        pio.write_html(fig3, file="box_plot.html", auto_open=True) if fig3 else None
