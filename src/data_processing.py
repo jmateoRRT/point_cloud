@@ -171,7 +171,9 @@ class DataSetXYZ:
         return self
 
     def interpolate(self, x_res: float = 0.1, z_res: int = 0.1):
-        """Re-perform the interpolation matrix based on given resolution"""
+        """
+        Interpolate the original dataset to ensure consistent resolution along X and Z axes.
+        """
         self.XY_profiles_interpolated = {}
         self.ZY_profiles = {}
         self.source_selected = ""
