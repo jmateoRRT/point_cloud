@@ -39,8 +39,8 @@ def _interpolate_df(df: pd.DataFrame, x_res, z_res) -> pd.DataFrame:
     Interpolate the original dataset to ensure consistent resolution along X and Z axes.
 
     The interpolation is done on a grid where:
-    - X values are interpolated at intervals of 0.1 units.
-    - Z values are interpolated at intervals of 1 unit.
+    - X values are interpolated at intervals of x_res.
+    - Z values are interpolated at intervals of z_res.
     """
     if df.empty:
         logger.warning("Dataset is empty. Cannot interpolate.")

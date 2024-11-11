@@ -7,7 +7,7 @@ logging.getLogger().setLevel(logging.INFO)
 # filepath = os.getcwd()
 
 filename = "LS_S07_V120_A45_D150_post"
-filepath = "C:\\Users\\mateo.javier\\PycharmProjects\\Point_cloud_app\\data\\2024_10_10_Test_Purkersdorf\\raw_files\\"
+filepath = "C:\\Users\\mateo.javier\\PycharmProjects\\Point_cloud_app\\data\\2024_10_10_Test_Purkersdorf\\data\\txt_raw_files\\"
 
 file = filepath + filename+".txt"
 
@@ -21,5 +21,4 @@ dataset.displace_along_y(-28.85)
 
 dataset.interpolate()
 
-dataset.select("all").fit_to_curve()
-dataset.to_json()
+dataset.select().fit_to_curve()

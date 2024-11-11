@@ -294,16 +294,18 @@ def plot_fit_results(fit_results_df, fit_overview: pd.DataFrame = None, open_htm
         fig3.update_yaxes(range=mean_range, showgrid=True, gridcolor='lightgrey', row=1, col=3)
 
         fig3.update_layout(
-            title=f"{title} - Distribution of Fitting Parameters",
+            title=f"{title} | {fit_overview['Mean'][0]} | {fit_overview['Standard Deviation'][0]}",
             height=400,
             showlegend=False,
             plot_bgcolor='white',
         )
         fig3.show()
 
-    # Display table with rounded stats
-        stats_display = fit_overview[['Parameter', 'Mean', 'Standard Deviation']].round(2)
-        print("\nSummary Statistics (rounded to 2 decimal places):\n")
+    # Display table with rounded stats. Apply rounding only to numeric rows in 'Mean' and 'Standard Deviation' columns
+        stats_display = fit_overview.copy()  # Make a copy to keep the original intact
+        stats_display['Mean'] = stats_display['Mean'].apply(lambda x: round(x, 2) if isinstance(x, (int, float)) else x)
+        stats_display['Standard Deviation'] = stats_display['Standard Deviation'].apply(
+            lambda x: round(x, 2) if isinstance(x, (int, float)) else x)
         display(stats_display)
 
     else:

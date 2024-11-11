@@ -7,22 +7,25 @@ logging.getLogger().setLevel(logging.WARNING)
 
 # Get the current working directory (where the script is run) OR set a customized directory
 # current_dir = os.getcwd()
-custom_dir = "C:\\Users\\mateo.javier\\PycharmProjects\\Point_cloud_app\\data\\2024_09_17_Nozzle test\\Cleaning result\\"
+custom_dir = "C:\\Users\\mateo.javier\\PycharmProjects\\Point_cloud_app\\data\\2024_09_17_Nozzle test\\Cleaning result\\Files_filtering\\"
 
 # List all .txt files in the current OR custom dir
-files = [f for f in os.listdir(custom_dir) if f.endswith('.txt')]
+files = [custom_dir+f for f in os.listdir(custom_dir) if f.endswith('.txt')]
 
 for index, item in enumerate(files):
     print(f"{index}: {item}")
 
+# FILTERING. Initialize the class with all files
+profiles = ProfilesXY(files)
+profiles.filter(minus = True)
+profiles.select()
+profiles.fit_to_curve()
 
-
-# 1 Initialize the dataset with a few files (*files)
-# Initialize the class with json file
+# JSON WORK. Initialize the class with json file
 profiles = ProfilesXY(json_file = "All profiles_filtered.json", custom_dir=custom_dir)
 
 # 2 Filter the profiles by x and y limits
-# profiles.filter_profiles_by_limits(x_limits=None, y_limits=None)
+profiles.rotate()
 
 # 3 Plot profiles
 # rofiles.plot()
