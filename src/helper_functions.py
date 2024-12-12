@@ -1,3 +1,5 @@
+from typing import List, Any
+
 import numpy
 import pandas
 import pandas as pd
@@ -32,6 +34,38 @@ def find_closest_value(df: pd.DataFrame, value: float, axis: str):
 
 def gauss_function(x, a, mu, sigma):
     return a * np.exp(-0.5 * ((x - mu) / sigma) ** 2)
+
+
+def _select_z_list(df, z_values, samples, z_range) -> None | tuple[float]:
+    """
+    Returns a list of coordinates of the actual df based on the user selection
+
+    Args:
+        df ():
+        z_values (): List of all unique z values in the df
+        samples (): Number of samples (z values) that the user wants to select
+        z_range (): Optional, to filter the min and max z values of the desired range
+
+    """
+    # Check if the selected data is available
+    if df.empty:
+        logger.info("No data available. Please ensure data is loaded.")
+        return None
+
+    # Apply z_range filter if provided
+    if z_range is not None:
+        z_min, z_max = z_range
+        z_values = [z for z in z_values if z_min <= z <= z_max]
+
+    # Select Z values based on samples input
+    if samples == "all":
+        selected_z_list = sorted(z_values)
+    elif isinstance(samples, int) and samples > 0:
+        selected_z_list = _get_z_intermediate_values(df, z_values, samples)
+    else:
+        logger.warning('Argument samples must be a positive integer or "all".')
+        selected_z_list = None
+    return selected_z_list
 
 
 def _interpolate_df(df: pd.DataFrame, x_res, z_res) -> pd.DataFrame:
@@ -79,6 +113,40 @@ def _interpolate_df(df: pd.DataFrame, x_res, z_res) -> pd.DataFrame:
     logger.info(f"Interpolation performed")
 
     return df_filtered
+
+
+def subtract_df(df_pre, df):
+    """
+    Subtracts the 'y' coordinates of two point clouds, matching on 'x' and 'z'.
+
+    The result is stored in df_subtracted, which contains:
+    - 'x': x-coordinate.
+    - 'z': z-coordinate.
+    - 'y_difference': The difference between 'y' values of matching rows.
+
+    Raises:
+    ValueError: If there are no matching keys between the two DataFrames.
+    """
+    try:
+        # Merge the two DataFrames on 'x' and 'z'
+        merged_df = pd.merge(
+            df,
+            df_pre,
+            on=['x', 'z'],
+            suffixes=('_interp', '_pre')
+        )
+
+        # Compute the difference of 'y' coordinates
+        merged_df['y'] = merged_df['y_interp'] - merged_df['y_pre']
+
+        # Retain only the relevant columns
+        df_subtracted = merged_df[['x', 'z', 'y']]
+        return df_subtracted
+
+    except KeyError as e:
+        raise ValueError(f"Key error during merge: {e}")
+    except Exception as e:
+        raise RuntimeError(f"An unexpected error occurred: {e}")
 
 
 def _displace_profiles(profiles: dict, axis: str, value: float):
@@ -152,7 +220,8 @@ def linear_function(x, m, c):
     return m * x + c
 
 
-def fit_profiles_to_curve(profiles: dict, open_html: bool = False, title=None, fix_axis: bool = False, p0: list = None, maxfev=2000, bounds=(-np.inf, np.inf), XYmode: bool = False):
+def fit_profiles_to_curve(profiles: dict, open_html: bool = False, title=None, fix_axis: bool = False, p0: list = None,
+                          maxfev=2000, bounds=(-np.inf, np.inf), XYmode: bool = False):
     """
     Performs Gaussian curve fitting for the given profiles and updates the profiles with fitted curves.
 
@@ -268,7 +337,62 @@ def rotate_dataframe(df, angle: float):
     return df
 
 
-def filter_dataframe(df, xlim=None, ylim=None, zlim=None):
+def align_profiles(df, x_target, x_range=None):
+    """
+    Aligns 2D profiles in the XY plane by shifting the y-values such that the average y-value
+    of points in the x-coordinate range [x_target - x_range, x_target + x_range] is 0 for each profile.
+
+    Parameters:
+        df (pd.DataFrame): DataFrame containing columns ['x', 'y', 'z'] representing the point cloud.
+        x_target (float): The x-coordinate where the y-value should be aligned to 0.
+        x_range (float, optional): The range around x_target to consider for averaging y-values.
+            If None, only the closest x-coordinate to x_target is used.
+
+    Returns:
+        pd.DataFrame: The updated DataFrame with aligned y-values.
+    """
+    aligned_df = df.copy()
+
+    # Find unique z values representing different profiles
+    unique_z = aligned_df['z'].unique()
+
+    for z_val in unique_z:
+        # Extract the profile for the current z value
+        profile = aligned_df[aligned_df['z'] == z_val]
+
+        # Check if the profile is empty
+        if profile.empty:
+            print(f"Warning: Profile for z={z_val} is empty. Skipping.")
+            continue
+
+        if x_range is not None:
+            # Filter points within the range [x_target - x_range, x_target + x_range]
+            x_min, x_max = x_target - x_range, x_target + x_range
+            range_points = profile[(profile['x'] >= x_min) & (profile['x'] <= x_max)]
+
+            if range_points.empty:
+                print(f"Warning: No points found in range [{x_min}, {x_max}] for z={z_val}. Skipping.")
+                continue
+
+            # Compute the average y-value within the range
+            y_offset = range_points['y'].mean()
+        else:
+            # Find the index of the closest x to x_target
+            idx = (profile['x'] - x_target).abs().idxmin()
+
+            # Retrieve the y-value at the closest point
+            y_offset = profile.loc[idx, 'y']
+
+        # Apply the offset to the entire profile
+        aligned_df.loc[aligned_df['z'] == z_val, 'y'] -= y_offset
+
+    return aligned_df
+
+
+def filter_dataframe(df, xlim=None, ylim=None, zlim=None, minus = False):
+    if df.empty:
+        logger.info("Empty data frame, will not perform filtering")
+        return df
     filtered_df = df
 
     if xlim:
@@ -279,7 +403,22 @@ def filter_dataframe(df, xlim=None, ylim=None, zlim=None):
 
     if zlim:
         filtered_df = filtered_df[(filtered_df['z'] >= zlim[0]) & (filtered_df['z'] <= zlim[1])]
+
+    if minus:
+        filtered_df['y'] = -filtered_df['y']
+
+    logger.info("Data frame filtered by user")
     return filtered_df
+
+
+def get_profiles_and_title(source, profiles_mapping, z_list, z_values, title, title_suffix):
+    """Helper function to determine profiles to plot and generate the title."""
+    profiles_to_plot = {z: profiles_mapping[source][z] for z in z_list if z in profiles_mapping[source]}
+    if profiles_to_plot:
+        z_min, z_max = z_values.min(), z_values.max()
+        generated_title = f"{title} | {title_suffix} | Z Range [{z_min}, {z_max}]"
+        return profiles_to_plot, generated_title
+    return None, None
 
 
 def find_closest(array: np.ndarray, value: float) -> float:
@@ -302,7 +441,7 @@ def find_closest(array: np.ndarray, value: float) -> float:
     return array[idx]
 
 
-def _get_z_intermediate_values(df, z_values, samples: int):
+def _get_z_intermediate_values(df, z_values, samples: int) -> tuple[float]:
     """
     Get intermediate Z values by interpolating between the min and max Z coordinates.
 
@@ -312,10 +451,10 @@ def _get_z_intermediate_values(df, z_values, samples: int):
     Returns:
     - list: List of interpolated Z values.
     """
-    min_z, max_z = df['z'].min(), df['z'].max()
+    min_z, max_z = min(z_values), max(z_values)
     interpolated_values = np.linspace(min_z, max_z, samples)
-    z_coord_list = [find_closest(z_values, z) for z in interpolated_values]
-    return z_coord_list
+    z_coord_list = (find_closest(z_values, z) for z in interpolated_values)
+    return tuple(z_coord_list)
 
 
 def displace_df(df, offset, axis):

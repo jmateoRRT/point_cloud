@@ -315,3 +315,48 @@ def plot_fit_results(fit_results_df, fit_overview: pd.DataFrame = None, open_htm
         pio.write_html(fig1, file="amplitude_sigma_plot.html", auto_open=True)
         pio.write_html(fig2, file="area_plot.html", auto_open=True)
         pio.write_html(fig3, file="box_plot.html", auto_open=True) if fig3 else None
+
+
+def plot_3d(df):
+    """
+    Plots a 3D point cloud with color gradient based on the 'y' (depth) coordinate.
+
+    Parameters:
+    - df (pd.DataFrame): DataFrame containing 'x', 'y', 'z' columns for the point cloud.
+    """
+    if not all(col in df.columns for col in ['x', 'y', 'z']):
+        raise ValueError("DataFrame must contain 'x', 'y', and 'z' columns.")
+
+    # Extract x, y, z columns
+    x = df['x']
+    y = df['y']
+    z = df['z']
+
+    # Create 3D scatter plot
+    fig = go.Figure(
+        data=go.Scatter3d(
+            x=x,
+            y=z,
+            z=y,  # Adjusted axis: z becomes the "depth"
+            mode='markers',
+            marker=dict(
+                size=3,
+                color=y,  # Color based on depth (y)
+                colorscale='Viridis',  # Gradient color scale
+                colorbar=dict(title="Depth (y)"),
+            )
+        )
+    )
+
+    # Update layout for better visualization
+    fig.update_layout(
+        scene=dict(
+            xaxis_title='X',
+            yaxis_title='Z',
+            zaxis_title='Y (Depth)',
+        ),
+        title="3D Point Cloud with Depth Gradient",
+        margin=dict(l=0, r=0, b=0, t=40),
+    )
+
+    fig.show()
