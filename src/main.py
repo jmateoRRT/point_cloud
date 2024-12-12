@@ -19,18 +19,17 @@ dataset = DataSetXYZ(file)
 # dataset.plot(title=filename)
 
 # Filter Z and Plot
-dataset.plot_3d()
+#dataset.plot_3d()
 dataset.filter(xlim= (-10,15),zlim = (-170, -70))
-#dataset.align(-4)
-dataset.select(20,z_range=(-120,-110)).plot(ylim=(27,30))
-dataset.interpolate()
-
-
-
-dataset.filter(xlim=(-15,14),ylim=None,zlim=(-150,-110))
-dataset.rotate(0.009)
-dataset.displace_along_y(-28.85)
+dataset.align(-4)
 
 dataset.interpolate()
+
+
+
+#dataset.filter(xlim=(-15,14),ylim=None,zlim=(-150,-110))
+#dataset.rotate(0.009)
+#dataset.displace_along_y(-28.85)
+
 
 dataset.select().fit_to_curve()

@@ -207,13 +207,13 @@ def plot_fit_results(fit_results_df, fit_overview: pd.DataFrame = None, open_htm
 
     # Plot Amplitude
     fig1.add_trace(
-        go.Scatter(x=fit_results_df['Profile_name'], y=fit_results_df['Amplitude (a)'], mode='lines+markers',
+        go.Scatter(x=fit_results_df['Z'], y=fit_results_df['Amplitude (a)'], mode='lines+markers',
                    name="Amplitude (a)", line=dict(color='red')), secondary_y=False)
     fig1.update_yaxes(title_text="Amplitude (a)", range=amp_y_range, showline=True, zeroline=True,
                       secondary_y=False)
 
     # Plot Sigma
-    fig1.add_trace(go.Scatter(x=fit_results_df['Profile_name'], y=fit_results_df['Std Dev (σ)'].abs(),
+    fig1.add_trace(go.Scatter(x=fit_results_df['Z'], y=fit_results_df['Std Dev (σ)'].abs(),
                               mode='lines+markers', name="Std Dev (σ)", line=dict(color='blue')),
                    secondary_y=True)
     fig1.update_yaxes(title_text="Std Dev (σ)", range=sigma_y_range, showline=True, zeroline=True,
@@ -246,7 +246,7 @@ def plot_fit_results(fit_results_df, fit_overview: pd.DataFrame = None, open_htm
     area_y_range = [area_min - y_pad * abs(area_max - area_min), area_max + y_pad * abs(area_max - area_min)]
 
     fig2.add_trace(
-        go.Scatter(x=fit_results_df['Profile_name'], y=fit_results_df['Area (mm²)'], mode='lines+markers',
+        go.Scatter(x=fit_results_df['Z'], y=fit_results_df['Area (mm²)'], mode='lines+markers',
                    name="Area (mm²)", line=dict(color='green')))
     fig2.update_yaxes(title_text="Area (mm²)", range=area_y_range)
     fig2.update_layout(
@@ -262,6 +262,9 @@ def plot_fit_results(fit_results_df, fit_overview: pd.DataFrame = None, open_htm
         fig2.add_hline(y=mean_area, line=dict(color='green', dash="dash"))
 
     fig2.show()
+
+    # Third figure: Box plot
+
 
     if fit_overview is not None:
         # Third figure: Box plots for Amplitude, Sigma, and Mean (mu)

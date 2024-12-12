@@ -1,11 +1,12 @@
 import copy
 import math
-from typing import Union, List
+from typing import Union, List, Dict
 
 import json
 import numpy as np
 import pandas as pd
 
+from src.helper_compare import plot_box_plots
 from src.helper_functions import _get_z_intermediate_values, _calculate_z_limits, _read_from_txt, _interpolate_df, \
     displace_df, _select_z_list, subtract_df, get_profiles_and_title, align_profiles
 from src.helper_plotting import plot_xy_profiles, plot_profiles_with_horizontal_line, plot_fit_results, plot_3d
@@ -55,8 +56,8 @@ class DataSetXYZ:
         self.z_values_original_pre = np.array([])  # Array containing every unique z value in df_original_pre
         self.z_values_interpolated_pre = np.array([])  # Array containing every unique z value in df_interpolated_pre
         self.source_selected = ""
-        self.fit_results = None  # Stores curve fitting results
-        self.profiles_fitted = {}
+        self.fit_results_df = None  # Stores curve fitting results
+        self.XY_profiles_fitted = {}
         self.fit_overview = None
         self.file_name = "DataSet"
         self._title = ""
@@ -67,7 +68,8 @@ class DataSetXYZ:
 
             # Load data based on file type
             if file_extension == ".json":
-                self._from_json(filepath)
+                temp_instance = self._from_json(filepath)
+                self.__dict__.update(temp_instance.__dict__)
             elif file_extension == ".txt":
                 self.df_original = _read_from_txt(filepath, column_names)
                 self._generate_profiles()
@@ -97,7 +99,7 @@ class DataSetXYZ:
         instance.XY_profiles_interpolated = data.get('XY_profiles', {})
         instance.ZY_profiles = data.get('ZY_profiles', {})
         instance.z_values_interpolated = np.array(data.get('z_values', []))
-        instance.fit_results = data.get('fit_results')
+        instance.fit_results_df = data.get('fit_results')
         instance.fit_overview = data.get('stats_gauss')
         instance.file_name = data.get('file_name', "DataSet")
         print(f"DataSetXYZ instance initialized from {json_path}")
@@ -281,7 +283,6 @@ class DataSetXYZ:
         self._reset_calculations()
         return self
 
-
     def to_json(self, include_df: bool = False, json_path: str = None):
         """
         Export the relevant attributes to a JSON file.
@@ -291,24 +292,33 @@ class DataSetXYZ:
         """
         json_path = self._title + ".json" if not json_path else json_path
 
+        # Group fit_results_df by column
+        fit_results_grouped = {
+            column: self.fit_results_df[column].tolist()
+            for column in self.fit_results_df.columns
+        }
+
         # Prepare export_data with JSON-serializable formats
         export_data = {
-            'df_original': self.df_original.to_dict(orient='list') if not self.df_original.empty and include_df else None,
-            'df_interpolated': self.df_interpolated.to_dict(orient='list') if not self.df_interpolated.empty and include_df else None,
+            'df_original': self.df_original.to_dict(
+                orient='list') if not self.df_original.empty and include_df else None,
+            'df_interpolated': self.df_interpolated.to_dict(
+                orient='list') if not self.df_interpolated.empty and include_df else None,
             'XY_profiles': {k: v.to_dict(orient='list') if isinstance(v, pd.DataFrame) else v
                             for k, v in self.XY_profiles_interpolated.items()},
             'ZY_profiles': {k: v.to_dict(orient='list') if isinstance(v, pd.DataFrame) else v
                             for k, v in self.ZY_profiles.items()},
-            'fit_results': self.fit_results.to_dict(orient="records"),
+            'fit_results_grouped': fit_results_grouped,
             'fit_overview': self.fit_overview.to_dict(orient="records"),
             'title': self._title,
-            'file_name': self.file_name
+            'file_name': self.file_name,
         }
 
         # Write to JSON
         with open(json_path, 'w') as json_file:
             json.dump(export_data, json_file, indent=4)
         print(f"Data exported to {json_path}")
+
 
     def displace_along_y(self, offset: float = 0):
         """
@@ -429,14 +439,65 @@ class DataSetXYZ:
         title = self._title if not title else title
         profiles_to_fit = {z: self.XY_profiles_interpolated[z] for z in self.z_list_selected if
                            z in self.XY_profiles_interpolated}
-        self.profiles_fitted, self.fit_results, self.fit_overview = fit_profiles_to_curve(profiles_to_fit, open_html,
-                                                                                          title, fix_axis, p0, maxfev,
-                                                                                          bounds)
+        self.XY_profiles_fitted, self.fit_results_df, self.fit_overview = fit_profiles_to_curve(profiles_to_fit, open_html,
+                                                                                                title, fix_axis, p0, maxfev,
+                                                                                                bounds)
 
     def plot_fitted(self, open_html: bool = False):
 
-        profiles_to_plot = {z: self.profiles_fitted[z] for z in self.z_list_selected if z in self.profiles_fitted}
+        profiles_to_plot = {z: self.XY_profiles_fitted[z] for z in self.z_list_selected if z in self.XY_profiles_fitted}
         plot_xy_profiles(profiles_to_plot, open_html=open_html, title=self._title+" - Gauss fit")
+
+class Compare:
+    def __init__(self):
+        """
+        Initialize an empty dictionary to store fit results.
+        """
+        self.fit_results_dict = {}
+
+    def load_json(self, json_path: str):
+        """
+        Load a JSON file and store its fit_results_grouped data in the fit_results dictionary.
+
+        Parameters:
+        - json_path (str): Path to the JSON file to load.
+        """
+        try:
+            with open(json_path, 'r') as json_file:
+                data = json.load(json_file)
+
+            if 'fit_results_grouped' not in data:
+                raise ValueError(f"'fit_results_grouped' key not found in {json_path}")
+
+            label = Path(json_path).stem  # Use the filename (without extension) as the label
+            fit_results_grouped = data['fit_results_grouped']
+
+            # Convert the grouped data into a DataFrame
+            df = pd.DataFrame(fit_results_grouped)
+
+            # Store the DataFrame in the dictionary under the label
+            self.fit_results_dict[label] = df
+
+            print(f"Loaded data from {json_path} with label '{label}'")
+
+        except Exception as e:
+            print(f"Failed to load {json_path}: {e}")
+
+    def load_multiple_jsons(self, json_paths: list):
+        """
+        Load multiple JSON files and store their fit_results_grouped data.
+
+        Parameters:
+        - json_paths (list): List of JSON file paths to load.
+        """
+        for path in json_paths:
+            self.load_json(path)
+
+    def plot_box_plots(self):
+        """
+        Plot box plots for amplitude, std dev, and area using data from each label.
+        """
+        plot_box_plots(self.fit_results_dict)
 
 
 class ProfilesXY:

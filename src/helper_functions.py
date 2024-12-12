@@ -265,7 +265,7 @@ def fit_profiles_to_curve(profiles: dict, open_html: bool = False, title=None, f
 
     # Create DataFrame with the fit results
     fit_results_df = pd.DataFrame(fit_results,
-                                  columns=['Profile_name', 'Amplitude (a)', 'Std Dev (σ)', 'Mean (mu)'])
+                                  columns=['Z', 'Amplitude (a)', 'Std Dev (σ)', 'Mean (mu)'])
 
     # Calculate the area under the Gaussian curve for each profile
     fit_results_df['Area (mm²)'] = fit_results_df.apply(
@@ -273,7 +273,7 @@ def fit_profiles_to_curve(profiles: dict, open_html: bool = False, title=None, f
 
     if not XYmode:
         # Compute min and max z-values based on profile names and the count of profiles
-        z_values = fit_results_df['Profile_name'].astype(float)
+        z_values = fit_results_df['Z'].astype(float)
         min_z, max_z = z_values.min(), z_values.max()
         profile_count = len(fit_results_df)
 
@@ -299,7 +299,6 @@ def fit_profiles_to_curve(profiles: dict, open_html: bool = False, title=None, f
     plot_fit_results(fit_results_df, fit_overview, open_html, title, fix_axis)
 
     return profiles, fit_results_df, fit_overview
-
 
 def generate_profiles(df, column='z'):
     profiles = {}
