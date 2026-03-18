@@ -26,17 +26,31 @@ def plot_xy_profiles(profiles: dict, xlim: tuple = None, ylim: tuple = None, tit
     # Plot the original profiles
     for name, df in profiles.items():
         x_data = df['x'] if 'x' in df else df['z']
-        y_data = df['y']
 
-        if not only_fit:
-            # Plot original profile
+        if isinstance(name, str) and name.startswith('fill_below'):
+            # Filled polygon for areas below the baseline
             fig.add_trace(go.Scatter(
+                x=df['x'],
+                y=df['y'],
+                fill='toself',
+                mode='none',
+                name="Calculated Area",
+                showlegend=True,
+                fillcolor='rgba(0,255,0,0.3)'  # Semi-transparent green
+            ))
+        elif not only_fit:
+            y_data = df['y']
+            # Plot original profile
+            trace = go.Scatter(
                 x=x_data,
                 y=y_data,
                 mode='lines',
                 name=f"{name}",
                 # line=dict(color=colors[color_index % len(colors)])
-            ))
+            )
+            if isinstance(name, str) and name.startswith('baseline'):
+                trace.line = dict(dash='dash')
+            fig.add_trace(trace)
 
         # If fitted curves are included, plot as well
         if 'y_fitted' in df:
@@ -320,12 +334,13 @@ def plot_fit_results(fit_results_df, fit_overview: pd.DataFrame = None, open_htm
         pio.write_html(fig3, file="box_plot.html", auto_open=True) if fig3 else None
 
 
-def plot_3d(df):
+def plot_3d(df, name=None):
     """
     Plots a 3D point cloud with color gradient based on the 'y' (depth) coordinate.
 
     Parameters:
     - df (pd.DataFrame): DataFrame containing 'x', 'y', 'z' columns for the point cloud.
+    - name (str): Optional name for the plot title.
     """
     if not all(col in df.columns for col in ['x', 'y', 'z']):
         raise ValueError("DataFrame must contain 'x', 'y', and 'z' columns.")
@@ -358,7 +373,7 @@ def plot_3d(df):
             yaxis_title='Z',
             zaxis_title='Y (Depth)',
         ),
-        title="3D Point Cloud with Depth Gradient",
+        title=f"3D Point Cloud - {name}" if name else "3D Point Cloud",
         margin=dict(l=0, r=0, b=0, t=40),
     )
 

@@ -1,6 +1,8 @@
 import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+import pandas as pd
 
-def plot_box_plots(fit_results):
+def plot_box_plots(fit_results, boxpoints):
     """
     Generate box plots for amplitude, std dev, and area using Plotly.
 
@@ -16,11 +18,11 @@ def plot_box_plots(fit_results):
         if 'Amplitude (a)' in df.columns:
             amplitude_data.append(
                 go.Box(
-                    y=df['Amplitude (a)'],
+                    y=-df['Amplitude (a)'],
                     name=label,
-                    boxmean='sd',
+                    boxmean=True,
                     marker_color='red',
-                    boxpoints='outliers'
+                    boxpoints=boxpoints
                 )
             )
         if 'Std Dev (σ)' in df.columns:
@@ -28,19 +30,19 @@ def plot_box_plots(fit_results):
                 go.Box(
                     y=df['Std Dev (σ)'],
                     name=label,
-                    boxmean='sd',
+                    boxmean=True,
                     marker_color='blue',
-                    boxpoints = 'outliers'
-            )
+                    boxpoints=boxpoints
+                )
             )
         if 'Area (mm²)' in df.columns:
             area_data.append(
                 go.Box(
-                    y=df['Area (mm²)'],
+                    y=abs(df['Area (mm²)']),
                     name=label,
-                    boxmean='sd',
+                    boxmean=True,
                     marker_color='green',
-                    boxpoints='outliers'
+                    boxpoints=boxpoints
                 )
             )
 
@@ -49,7 +51,7 @@ def plot_box_plots(fit_results):
         fig1 = go.Figure(data=amplitude_data)
         fig1.update_layout(
             title="Amplitude",
-            xaxis_title="Experiment",
+            xaxis_title="Sample",
             yaxis_title="Amplitude (mm)"
         )
         fig1.show()
@@ -59,7 +61,7 @@ def plot_box_plots(fit_results):
         fig2 = go.Figure(data=std_dev_data)
         fig2.update_layout(
             title="Standard Deviation (Sigma)",
-            xaxis_title="Experiment",
+            xaxis_title="Sample",
             yaxis_title="Sigma (mm)"
         )
         fig2.show()
@@ -69,8 +71,9 @@ def plot_box_plots(fit_results):
         fig3 = go.Figure(data=area_data)
         fig3.update_layout(
             title="Area",
-            xaxis_title="Experiment",
+            xaxis_title="Sample",
             yaxis_title="Area (mm²)"
         )
         fig3.show()
+
 

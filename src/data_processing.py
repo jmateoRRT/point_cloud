@@ -26,13 +26,14 @@ class DataSetXYZ:
     generate profile information, and perform various data manipulations.
     """
 
-    def __init__(self, filepath: str = None, column_names: list = None):
+    def __init__(self, filepath: str = None, column_names: list = None, name: str = None):
         """
         Initialize the DataSetXYZ instance and load the data from a txt or JSON file.
 
         Parameters:
         - filepath (str): Path to the data file (txt or JSON).
         - column_names (list): List of column names for the dataset (default ['x', 'z', 'y', 'scalar']).
+        - name (str): Identifier name for this dataset (useful for comparisons). Auto-generated from filename if not provided.
         """
         if column_names is None:
             column_names = ['x', 'z', 'y', 'scalar']
@@ -60,7 +61,9 @@ class DataSetXYZ:
         self.XY_profiles_fitted = {}
         self.fit_overview = None
         self.file_name = "DataSet"
-        self._title = ""
+        self.name = name  # Identifier for comparisons
+        self.area_results_df = None  # Stores area calculation results
+        self.area_calculation_params = {}  # Stores parameters used for last area calculation
 
         if filepath:
             self.filepath = filepath
@@ -74,7 +77,8 @@ class DataSetXYZ:
                 self.df_original = _read_from_txt(filepath, column_names)
                 self._generate_profiles()
                 self.file_name = Path(filepath).stem
-                self._title = self.file_name
+                if self.name is None:
+                    self.name = self.file_name
             else:
                 raise ValueError("Unsupported file format. Please provide a .txt or .json file.")
 
@@ -157,8 +161,6 @@ class DataSetXYZ:
 
         logger.info("Original data has been modified. Interpolation has to be performed again.") if not self.df_interpolated.empty else None
 
-    def title(self, title: str):
-        self._title = title
 
     def load_pre(self, filepath: str = None, column_names: list = None):
         if column_names is None:
@@ -259,29 +261,6 @@ class DataSetXYZ:
         self._reset_calculations()
         return self
 
-    def rotate(self, angle: float):
-        """Rotate all profiles in the XY plane by a specified angle (in radians)."""
-        self.df_original = rotate_dataframe(self.df_original, angle)
-
-        self._reset_calculations()
-        return self
-
-    def align(self, x_target: float, x_range=None):
-        """
-        Aligns 2D profiles in the XY plane by shifting the y-values such that the average y-value
-        of points in the x-coordinate range [x_target - x_range, x_target + x_range] is 0 for each profile.
-
-        Parameters:
-            x_target (float): The x-coordinate where the y-value should be aligned to 0.
-            x_range (float, optional): The range around x_target to consider for averaging y-values.
-                If None, only the closest x-coordinate to x_target is used.
-
-        """
-
-        self.df_original = align_profiles(self.df_original, x_target, x_range)
-
-        self._reset_calculations()
-        return self
 
     def to_json(self, include_df: bool = False, json_path: str = None):
         """
@@ -357,7 +336,7 @@ class DataSetXYZ:
         """
 
         # Default title if none is provided
-        title = title or self._title
+        title = title or self.name
 
         # Ensure selection is made
         if not self.z_list_selected:
@@ -423,7 +402,316 @@ class DataSetXYZ:
         plot_xy_profiles(profiles_to_plot, xlim, ylim, title, open_fig, only_fit, ZY=True)
 
     def plot_3d(self):
-        plot_3d(self.df_original)
+        plot_3d(self.df_original, name=self.name)
+
+    def calculate_area(self, source: str = "original", use_selected: bool = True, left_range: tuple[float, float] = None, right_range: tuple[float, float] = None, 
+                       plot: bool = False, open_html: bool = False, show_fills: bool = False):
+        """Calculate the area under a straight line connecting y-averages from specified x-ranges.
+
+        For each profile, we define left and right x-ranges. Compute the average y in each range (or use endpoints if no range).
+        Draw a straight line connecting the left average point to the right average point.
+        Calculate the area under this line segment and the area below the line (where profile is below the line).
+
+        Parameters:
+            source (str): Which profile set to use. One of:
+                - "interpolated" (default)
+                - "original"
+                - "interpolated_pre"
+                - "original_pre"
+            use_selected (bool): If True, only calculates for Z values in `self.z_list_selected`.
+                If False, uses all available profiles in the selected source.
+            left_range (tuple[float, float], optional): (x_min, x_max) for the left side to average y.
+                If None, uses the leftmost point.
+            right_range (tuple[float, float], optional): (x_min, x_max) for the right side to average y.
+                If None, uses the rightmost point.
+            plot (bool): If True, plots all selected profiles with their baselines overlaid.
+            show_fills (bool): If True and plot=True, shows filled areas for the calculated regions below the baselines.
+
+        Returns:
+            pd.DataFrame: A DataFrame containing the computed areas per profile.
+        """
+
+        # Input validation
+        if left_range is not None:
+            if not isinstance(left_range, tuple) or len(left_range) != 2 or not all(isinstance(x, (int, float)) for x in left_range):
+                raise ValueError("left_range must be a tuple of two numbers (x_min, x_max)")
+            if left_range[0] >= left_range[1]:
+                raise ValueError("left_range[0] must be less than left_range[1]")
+        if right_range is not None:
+            if not isinstance(right_range, tuple) or len(right_range) != 2 or not all(isinstance(x, (int, float)) for x in right_range):
+                raise ValueError("right_range must be a tuple of two numbers (x_min, x_max)")
+            if right_range[0] >= right_range[1]:
+                raise ValueError("right_range[0] must be less than right_range[1]")
+
+        # Ensure profiles are generated
+        self._generate_profiles()
+
+        profiles_mapping = {
+            "original": self.XY_profiles_original,
+            "interpolated": self.XY_profiles_interpolated,
+            "original_pre": self.XY_profiles_original_pre,
+            "interpolated_pre": self.XY_profiles_interpolated_pre,
+        }
+
+        if source not in profiles_mapping:
+            raise ValueError(f"Invalid source '{source}'. Must be one of {list(profiles_mapping.keys())}.")
+
+        profiles = profiles_mapping[source]
+        if not profiles:
+            logger.warning(f"No profiles found for source '{source}'. Did you load data and generate profiles?")
+            return pd.DataFrame()
+
+        if use_selected and self.z_list_selected:
+            z_keys = [z for z in self.z_list_selected if z in profiles]
+        else:
+            z_keys = list(profiles.keys())
+
+        area_rows = []
+        profiles_to_plot = {} if plot else None
+        baselines = {} if plot else None
+
+        for z in z_keys:
+            df_profile = profiles.get(z)
+            if df_profile is None or df_profile.empty:
+                continue
+
+            # Ensure x is sorted
+            df_sorted = df_profile.sort_values('x')
+            x = df_sorted['x'].to_numpy(dtype=float)
+            y = df_sorted['y'].to_numpy(dtype=float)
+
+            if x.size < 2:
+                continue
+
+            x_min_total, x_max_total = x[0], x[-1]
+            if x_max_total == x_min_total:
+                continue
+
+            # Compute left position and y average
+            if left_range is not None:
+                left_mask = (x >= left_range[0]) & (x <= left_range[1])
+                if np.any(left_mask):
+                    y_left = np.mean(y[left_mask])
+                    x_left = (left_range[0] + left_range[1]) / 2
+                else:
+                    logger.warning(f"No points in left_range {left_range} for Z={z}. Using leftmost point.")
+                    y_left = y[0]
+                    x_left = x[0]
+            else:
+                y_left = y[0]
+                x_left = x[0]
+
+            # Compute right position and y average
+            if right_range is not None:
+                right_mask = (x >= right_range[0]) & (x <= right_range[1])
+                if np.any(right_mask):
+                    y_right = np.mean(y[right_mask])
+                    x_right = (right_range[0] + right_range[1]) / 2
+                else:
+                    logger.warning(f"No points in right_range {right_range} for Z={z}. Using rightmost point.")
+                    y_right = y[-1]
+                    x_right = x[-1]
+            else:
+                y_right = y[-1]
+                x_right = x[-1]
+
+            if x_left >= x_right:
+                logger.warning(f"Left x ({x_left}) >= right x ({x_right}) for Z={z}. Skipping.")
+                continue
+
+            # Straight line between the two points
+            slope = (y_right - y_left) / (x_right - x_left)
+
+            # Segment where the line is defined
+            mask = (x >= x_left) & (x <= x_right)
+            if not np.any(mask):
+                logger.warning(f"No profile points in range [{x_left}, {x_right}] for Z={z}. Skipping.")
+                continue
+
+            x_segment = x[mask]
+            y_segment = y[mask]
+            y_line_segment = y_left + slope * (x_segment - x_left)
+
+            # Area under the line segment
+            area_line = float(np.trapz(y_line_segment, x_segment))
+            # Area below the line (where profile is below the line)
+            area_diff = float(np.trapz(np.maximum(0, y_line_segment - y_segment), x_segment))
+
+            area_rows.append({
+                'Z': z,
+                'Area below line': area_diff,
+                'X_left': x_left,
+                #'Y_left_avg': y_left,
+                'X_right': x_right,
+                #'Y_right_avg': y_right,
+                #'Area (line)': area_line,                
+            })
+
+            if plot:
+                profiles_to_plot[z] = df_sorted.copy()
+                # Baseline as the connecting line with dense points
+                x_dense = np.linspace(x_left, x_right, 100)
+                y_dense = y_left + slope * (x_dense - x_left)
+                baseline_df = pd.DataFrame({
+                    'x': x_dense,
+                    'y': y_dense
+                })
+                baselines[f'baseline_{z}'] = baseline_df
+
+                if show_fills:
+                    # Fill area where profile is below the line
+                    mask_below = y_segment < y_line_segment
+                    if np.any(mask_below):
+                        x_below = x_segment[mask_below]
+                        y_upper_below = y_line_segment[mask_below]
+                        y_lower_below = y_segment[mask_below]
+                        # Sort by x for proper polygon
+                        sort_idx = np.argsort(x_below)
+                        x_below = x_below[sort_idx]
+                        y_upper_below = y_upper_below[sort_idx]
+                        y_lower_below = y_lower_below[sort_idx]
+                        # Create closed polygon: upper then lower reversed
+                        x_fill = np.concatenate([x_below, x_below[::-1]])
+                        y_fill = np.concatenate([y_upper_below, y_lower_below[::-1]])
+                        fill_df = pd.DataFrame({
+                            'x': x_fill,
+                            'y': y_fill
+                        })
+                        baselines[f'fill_below_{z}'] = fill_df
+
+        area_df = pd.DataFrame(area_rows)
+        if not area_df.empty:
+            area_df = area_df.sort_values('Z').reset_index(drop=True)
+
+        # Store result
+        self.area_results_df = area_df
+        self.area_calculation_params = {
+            'source': source,
+            'left_range': left_range,
+            'right_range': right_range,
+            'use_selected': use_selected
+        }
+
+        # Plot if requested
+        if plot and profiles_to_plot:
+            all_to_plot = {**profiles_to_plot, **baselines}
+            plot_xy_profiles(all_to_plot, title=f"{self.name}: Profiles, Baselines, and Calculated Areas ({source})", open_html=open_html)
+
+            # Plot Area vs Z
+            import plotly.graph_objects as go
+            fig = go.Figure()
+            fig.add_trace(go.Scatter(
+                x=area_df['Z'], 
+                y=area_df['Area below line'], 
+                mode='lines+markers', 
+                name=f'{self.name}: Area below line per profile'
+            ))
+            mean_area = area_df['Area below line'].mean()
+            std_area = area_df['Area below line'].std()
+            fig.add_hline(
+                y=mean_area, 
+                line_dash="dash", 
+                line_color="red", 
+                annotation_text=f"Mean: {mean_area:.3f}",
+                annotation_position="top right"
+            )
+            fig.add_hline(
+                y=mean_area + std_area, 
+                line_dash="dot", 
+                line_color="orange", 
+                annotation_text=f"Mean + Std: {mean_area + std_area:.3f}",
+                annotation_position="top right"
+            )
+            fig.add_hline(
+                y=mean_area - std_area, 
+                line_dash="dot", 
+                line_color="orange", 
+                annotation_text=f"Mean - Std: {mean_area - std_area:.3f}",
+                annotation_position="top right"
+            )
+            fig.update_layout(
+                title=f"{self.name}: Area below line vs Z ({source})", 
+                xaxis_title="Z coordinate", 
+                yaxis_title="Area below line"
+            )
+            fig.show()
+
+        return area_df
+
+
+    @staticmethod
+    def plot_areas_comparison(datasets: list, title: str = "Area Comparison"):
+        """Plot Area vs Z from multiple datasets on the same graph.
+        
+        Parameters:
+            datasets (list): List of DataSetXYZ instances with calculated areas.
+            title (str): Plot title.
+        """
+        import plotly.graph_objects as go
+        
+        fig = go.Figure()
+        
+        for ds in datasets:
+            if ds.area_results_df is None or ds.area_results_df.empty:
+                logger.warning(f"Dataset '{ds.name}' has no area results. Skipping.")
+                continue
+            
+            fig.add_trace(go.Scatter(
+                x=ds.area_results_df['Z'],
+                y=ds.area_results_df['Area below line'],
+                mode='lines+markers',
+                name=ds.name,
+                legendgroup=ds.name
+            ))
+        
+        fig.update_layout(
+            title=title,
+            xaxis_title="Z Coordinate",
+            yaxis_title="Area below line",
+            hovermode='x unified'
+        )
+        fig.show()
+
+
+    def plot_compare(self, other_datasets: list, z_list: list = None, source: str = "original", xlim: tuple = None, 
+                     ylim: tuple = None, title: str = None, open_html: bool = True):
+        """
+        Plot profiles from multiple DataSetXYZ instances for comparison at specific Z coordinates.
+
+        Parameters:
+            other_datasets (list): List of other DataSetXYZ instances to compare with.
+            z_list (list, optional): List of Z values to plot. If None, plots first 3 available.
+            source (str): Profile source ("original", "interpolated", etc.).
+            xlim, ylim (tuple): Axis limits.
+            title (str): Plot title. Auto-generated if None.
+        """
+        all_profiles = {}
+        datasets = [self] + other_datasets
+        
+        for i, ds in enumerate(datasets):
+            ds._generate_profiles()
+            profiles = getattr(ds, f"XY_profiles_{source}", {})
+            if not profiles:
+                logger.warning(f"Dataset '{ds.name}' has no {source} profiles.")
+                continue
+            
+            available_z = sorted(profiles.keys())
+            if z_list is None:
+                z_list = available_z[:3]  # Default to first 3
+            
+            for z in z_list:
+                if z in profiles:
+                    all_profiles[f"{ds.name} (Z={z})"] = profiles[z]
+        
+        if not all_profiles:
+            logger.warning("No profiles available for comparison.")
+            return
+        
+        if title is None:
+            title = f"Profile Comparison at Z values: {z_list}"
+        
+        plot_xy_profiles(all_profiles, xlim, ylim, title, open_html)
+
 
     def fit_to_curve(self, open_html: bool = False, title: str = None, fix_axis: bool = False, p0: list = None,
                      maxfev=2000, bounds=(-np.inf, np.inf)):
@@ -455,7 +743,7 @@ class Compare:
         """
         self.fit_results_dict = {}
 
-    def load_json(self, json_path: str):
+    def load_json(self, json_path: str, label: str = None):
         """
         Load a JSON file and store its fit_results_grouped data in the fit_results dictionary.
 
@@ -469,7 +757,7 @@ class Compare:
             if 'fit_results_grouped' not in data:
                 raise ValueError(f"'fit_results_grouped' key not found in {json_path}")
 
-            label = Path(json_path).stem  # Use the filename (without extension) as the label
+            label = label if label else Path(json_path).stem  # Use the filename (without extension) as the label
             fit_results_grouped = data['fit_results_grouped']
 
             # Convert the grouped data into a DataFrame
@@ -493,11 +781,11 @@ class Compare:
         for path in json_paths:
             self.load_json(path)
 
-    def plot_box_plots(self):
+    def plot_box_plots(self, boxpoints='outliers'):
         """
         Plot box plots for amplitude, std dev, and area using data from each label.
         """
-        plot_box_plots(self.fit_results_dict)
+        plot_box_plots(self.fit_results_dict, boxpoints)
 
 
 class ProfilesXY:
