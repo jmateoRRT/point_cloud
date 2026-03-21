@@ -632,8 +632,10 @@ class DataSetXYZ:
             fig.update_layout(
                 title=f"{self.name}: Area below line vs Z ({source})", 
                 xaxis_title="Z coordinate", 
-                yaxis_title="Area below line"
+                yaxis_title="Area below line",
+                yaxis=dict(range=[0, None])
             )
+            self.area_fig = fig
             fig.show()
 
         return area_df
