@@ -3,9 +3,13 @@ from holoviews.ipython import display
 import plotly.graph_objects as go
 import plotly.subplots as sp
 import plotly.io as pio
+from IPython.display import HTML
+from IPython.display import display as ipy_display
+from IPython import get_ipython
 
-def plot_xy_profiles(profiles: dict, xlim: tuple = None, ylim: tuple = None, title: str = None,
-                     open_html: bool = False, only_fit: bool = False, ZY=False):
+def plot_xy_profiles(profiles: dict, xlim: tuple | None = None, ylim: tuple | None = None, title: str = None,
+                     open_html: bool = False, only_fit: bool = False, ZY=False,
+                     shade_outside: tuple | None = None, fig_width: int = 700):
     """
     Plots original profiles and optionally their fitted Gaussian curves using Plotly.
 
@@ -16,6 +20,8 @@ def plot_xy_profiles(profiles: dict, xlim: tuple = None, ylim: tuple = None, tit
     - ylim: Tuple specifying the y-axis limits.
     - title: Title for the plot (optional).
     - colors: List of colors to use for the traces (optional).
+    - shade_outside: Optional (x_left, x_right) tuple. When provided, grey transparent bands are
+        drawn outside this range to highlight the region where area is NOT calculated.
     """
     fig = go.Figure()
 
@@ -23,33 +29,51 @@ def plot_xy_profiles(profiles: dict, xlim: tuple = None, ylim: tuple = None, tit
     colors = ['blue', 'green', 'red', 'orange', 'purple']
     color_index = 0
 
+    # Track whether the single "Baseline" legend entry has already been added
+    _baseline_legend_shown = False
+
     # Plot the original profiles
     for name, df in profiles.items():
         x_data = df['x'] if 'x' in df else df['z']
 
         if isinstance(name, str) and name.startswith('fill_below'):
+            # Area value may be encoded in the key as "fill_below@@3.52@@label"
+            parts = name.split('@@')
+            if len(parts) >= 2:
+                area_label = f"Calculated Area ({parts[1]})"
+            else:
+                area_label = "Calculated Area"
             # Filled polygon for areas below the baseline
             fig.add_trace(go.Scatter(
                 x=df['x'],
                 y=df['y'],
                 fill='toself',
                 mode='none',
-                name="Calculated Area",
+                name=area_label,
                 showlegend=True,
                 fillcolor='rgba(0,255,0,0.3)'  # Semi-transparent green
             ))
         elif not only_fit:
             y_data = df['y']
-            # Plot original profile
-            trace = go.Scatter(
-                x=x_data,
-                y=y_data,
-                mode='lines',
-                name=f"{name}",
-                # line=dict(color=colors[color_index % len(colors)])
-            )
             if isinstance(name, str) and name.startswith('baseline'):
-                trace.line = dict(dash='dash')
+                # All baseline traces share a single "Baseline" legend entry
+                trace = go.Scatter(
+                    x=x_data,
+                    y=y_data,
+                    mode='lines',
+                    name='Baseline',
+                    showlegend=not _baseline_legend_shown,
+                    line=dict(dash='dash'),
+                )
+                _baseline_legend_shown = True
+            else:
+                trace = go.Scatter(
+                    x=x_data,
+                    y=y_data,
+                    mode='lines',
+                    name=f"{name}",
+                    # line=dict(color=colors[color_index % len(colors)])
+                )
             fig.add_trace(trace)
 
         # If fitted curves are included, plot as well
@@ -64,6 +88,18 @@ def plot_xy_profiles(profiles: dict, xlim: tuple = None, ylim: tuple = None, tit
 
         color_index += 1
 
+    # Shade regions outside the area-calculation bounds
+    if shade_outside is not None:
+        x_band_left, x_band_right = shade_outside
+        all_x = pd.concat(
+            [df[['x']] for df in profiles.values() if 'x' in df.columns],
+            ignore_index=True
+        )['x']
+        x_min_data, x_max_data = all_x.min(), all_x.max()
+        band_color = "rgba(180, 180, 180, 0.25)"
+        fig.add_vrect(x0=x_min_data, x1=x_band_left, fillcolor=band_color, line_width=0, layer="below")
+        fig.add_vrect(x0=x_band_right, x1=x_max_data, fillcolor=band_color, line_width=0, layer="below")
+
     # Set plot layout
     fig.update_layout(
         title="Fitted curves" if only_fit else (title or "2D Profiles"),
@@ -72,7 +108,8 @@ def plot_xy_profiles(profiles: dict, xlim: tuple = None, ylim: tuple = None, tit
         xaxis=dict(range=xlim),
         yaxis=dict(range=ylim),
         template="plotly_white",
-        showlegend=True
+        showlegend=True,
+        width=fig_width,
     )
 
     if open_html:
@@ -84,7 +121,7 @@ def plot_xy_profiles(profiles: dict, xlim: tuple = None, ylim: tuple = None, tit
 
 
 def plot_xyz_profiles(z_coords, x_values_list, y_values_list, z_values_list, xlim=None, ylim=None, title=None,
-                      colors=None, open_fig: bool = False):
+                      colors=None, open_fig: bool = False, fig_width: int = 700):
     """
     Plots 3D profiles using Plotly based on the given X, Y, Z values.
 
@@ -128,7 +165,8 @@ def plot_xyz_profiles(z_coords, x_values_list, y_values_list, z_values_list, xli
             yaxis=dict(title="Y", range=ylim),
             zaxis=dict(title="Z"),
         ),
-        template="plotly_white"
+        template="plotly_white",
+        width=fig_width,
     )
 
     # Display the plot
@@ -139,7 +177,7 @@ def plot_xyz_profiles(z_coords, x_values_list, y_values_list, z_values_list, xli
         fig.write_html("temp_plot.html", auto_open=True)
 
 
-def plot_profiles_with_horizontal_line(profiles, y_value, xlim=None, ylim=None):
+def plot_profiles_with_horizontal_line(profiles, y_value, xlim=None, ylim=None, fig_width: int = 700):
     """
     Helper function to plot profiles with a horizontal line using Plotly.
 
@@ -153,17 +191,13 @@ def plot_profiles_with_horizontal_line(profiles, y_value, xlim=None, ylim=None):
 
     fig = go.Figure()
 
-    for name in profiles:
-        if name in profiles:
-            df = profiles[name]
-            fig.add_trace(go.Scatter(
-                x=df['x'],
-                y=df['y'],
-                mode='lines',
-                name=name
-            ))
-        else:
-            print(f"Profile {name} not found.")
+    for name, df in profiles.items():
+        fig.add_trace(go.Scatter(
+            x=df['x'],
+            y=df['y'],
+            mode='lines',
+            name=name
+        ))
 
     # Add horizontal line at y_value
     fig.add_hline(y=y_value, line_color='red', line_dash='dash', annotation_text=f"y={y_value}")
@@ -176,7 +210,8 @@ def plot_profiles_with_horizontal_line(profiles, y_value, xlim=None, ylim=None):
         xaxis=dict(range=xlim),
         yaxis=dict(range=ylim),
         template='plotly_white',
-        showlegend=True
+        showlegend=True,
+        width=fig_width,
     )
 
     # Show plot in browser or notebook
@@ -195,7 +230,7 @@ def get_standard_colors():
     ]
 
 
-def plot_fit_results(fit_results_df, fit_overview: pd.DataFrame = None, open_html=False, title=None, fix_axis: bool = False):
+def plot_fit_results(fit_results_df, fit_overview: pd.DataFrame = None, open_html=False, title=None, fix_axis: bool = False, fig_width: int = 700):
     """
     Plots the fitting results and statistical summary using Plotly for interactive Gaussian fits.
 
@@ -239,16 +274,21 @@ def plot_fit_results(fit_results_df, fit_overview: pd.DataFrame = None, open_htm
         plot_bgcolor='white',
         xaxis=dict(showgrid=True, gridcolor='lightgrey'),
         yaxis=dict(showgrid=True, gridcolor='lightgrey'),
-        yaxis2=dict(showgrid=True, gridcolor='lightgrey')
+        yaxis2=dict(showgrid=True, gridcolor='lightgrey'),
+        width=fig_width,
     )
 
     # Add reference lines if stats are provided
     if fit_overview is not None:
-        mean_amp = fit_overview.loc['mean', 'Amplitude (a)'] if 'Amplitude (a)' in fit_overview.columns else None
-        mean_sigma = fit_overview.loc['mean', 'Std Dev (σ)'] if 'Std Dev (σ)' in fit_overview.columns else None
-        if mean_amp:
+        def _get_mean(param_name):
+            rows = fit_overview[fit_overview['Parameter'] == param_name]
+            return rows['Mean'].iloc[0] if not rows.empty else None
+
+        mean_amp = _get_mean('Amplitude (a)')
+        mean_sigma = _get_mean('Std Dev (σ)')
+        if mean_amp is not None:
             fig1.add_hline(y=mean_amp, line=dict(color='red', dash="dash"), secondary_y=False)
-        if mean_sigma:
+        if mean_sigma is not None:
             fig1.add_hline(y=mean_sigma, line=dict(color='blue', dash="dash"), secondary_y=True)
 
     fig1.show()
@@ -268,12 +308,14 @@ def plot_fit_results(fit_results_df, fit_overview: pd.DataFrame = None, open_htm
         xaxis_title="Profile Name",
         plot_bgcolor='white',
         xaxis=dict(showgrid=True, gridcolor='lightgrey'),
-        yaxis=dict(showgrid=True, gridcolor='lightgrey')
+        yaxis=dict(showgrid=True, gridcolor='lightgrey'),
+        width=fig_width,
     )
 
-    if fit_overview is not None and 'Area (mm²)' in fit_overview.columns:
-        mean_area = fit_overview.loc['mean', 'Area (mm²)']
-        fig2.add_hline(y=mean_area, line=dict(color='green', dash="dash"))
+    if fit_overview is not None:
+        mean_area = _get_mean('Area (mm²)')
+        if mean_area is not None:
+            fig2.add_hline(y=mean_area, line=dict(color='green', dash="dash"))
 
     fig2.show()
 
@@ -315,6 +357,7 @@ def plot_fit_results(fit_results_df, fit_overview: pd.DataFrame = None, open_htm
             height=400,
             showlegend=False,
             plot_bgcolor='white',
+            width=fig_width,
         )
         fig3.show()
 
@@ -334,7 +377,7 @@ def plot_fit_results(fit_results_df, fit_overview: pd.DataFrame = None, open_htm
         pio.write_html(fig3, file="box_plot.html", auto_open=True) if fig3 else None
 
 
-def plot_3d(df, name=None):
+def plot_3d(df, name=None, fig_width: int = 700):
     """
     Plots a 3D point cloud with color gradient based on the 'y' (depth) coordinate.
 
@@ -375,6 +418,126 @@ def plot_3d(df, name=None):
         ),
         title=f"3D Point Cloud - {name}" if name else "3D Point Cloud",
         margin=dict(l=0, r=0, b=0, t=40),
+        width=fig_width,
     )
 
     fig.show()
+
+
+def plot_area_vs_z(area_df: pd.DataFrame, name: str = "", source: str = "", kpi_z_range: tuple = None, fig_width: int = 700):
+    """
+    Plot area-below-line vs Z for a single dataset, with mean ± std reference lines.
+
+    Parameters:
+    - area_df: DataFrame with columns ['Z', 'Area below line'].
+    - name: Dataset name used in the title/legend.
+    - source: Profile source label used in the title.
+    - kpi_z_range: Optional (z_min, z_max) tuple. When provided, draws a shaded band
+      highlighting the stable Z region used for KPI calculation, and adds KPI mean ± std lines.
+    """
+    fig = go.Figure()
+
+    # Shaded KPI band (drawn first so it sits behind the data)
+    if kpi_z_range is not None:
+        fig.add_vrect(
+            x0=kpi_z_range[0], x1=kpi_z_range[1],
+            fillcolor="lightblue", opacity=0.25,
+            layer="below", line_width=0,
+            annotation_text="KPI zone", annotation_position="top left",
+        )
+        kpi_df = area_df[
+            (area_df['Z'] >= kpi_z_range[0]) &
+            (area_df['Z'] <= kpi_z_range[1]) &
+            (area_df['Area below line'] > 0)
+        ]
+        if not kpi_df.empty:
+            kpi_mean = kpi_df['Area below line'].mean()
+            kpi_std = kpi_df['Area below line'].std()
+            fig.add_hline(y=kpi_mean, line_dash="dash", line_color="steelblue",
+                          annotation_text=f"KPI Mean: {kpi_mean:.3f}", annotation_position="top left")
+            fig.add_hline(y=kpi_mean + kpi_std, line_dash="dot", line_color="steelblue",
+                          annotation_text=f"KPI +Std: {kpi_mean + kpi_std:.3f}", annotation_position="top left")
+            fig.add_hline(y=kpi_mean - kpi_std, line_dash="dot", line_color="steelblue",
+                          annotation_text=f"KPI -Std: {kpi_mean - kpi_std:.3f}", annotation_position="top left")
+
+    fig.add_trace(go.Scatter(
+        x=area_df['Z'],
+        y=area_df['Area below line'],
+        mode='lines+markers',
+        name=f'{name}: Area below line per profile'
+    ))
+
+    # Full mean ± std — only shown when no KPI zone is set (would clutter the KPI view)
+    if kpi_z_range is None:
+        mean_area = area_df['Area below line'].mean()
+        std_area = area_df['Area below line'].std()
+        fig.add_hline(y=mean_area, line_dash="dash", line_color="red",
+                      annotation_text=f"Mean: {mean_area:.3f}", annotation_position="top right")
+        fig.add_hline(y=mean_area + std_area, line_dash="dot", line_color="orange",
+                      annotation_text=f"+Std: {mean_area + std_area:.3f}", annotation_position="top right")
+        fig.add_hline(y=mean_area - std_area, line_dash="dot", line_color="orange",
+                      annotation_text=f"-Std: {mean_area - std_area:.3f}", annotation_position="top right")
+    fig.update_layout(
+        title=f"{name}: Area below line vs Z ({source})",
+        xaxis_title="Z coordinate",
+        yaxis_title="Area below line",
+        yaxis=dict(range=[0, None]),
+        width=fig_width,
+    )
+    fig.show()
+    return fig
+
+
+def plot_areas_comparison(*items, title: str = "Area Comparison", fig_width: int = 700, color_map: dict = None):
+    """
+    Plot Area vs Z from any mix of datasets on the same graph.
+
+    Each item can be:
+    - A DataSetXYZ instance → label taken from .name, data from .area_results_df
+    - A tuple (label: str, area_df: pd.DataFrame) → for loaded/archived profiles
+
+    Examples::
+
+        # Same-week comparison
+        plot_areas_comparison(dsRP_L, dsRP_R, title="Resulting Plates")
+
+        # Mix current and archived
+        old = load_area_profiles("week50_profiles.json")
+        plot_areas_comparison(dsRP_L, old["RP_L"], title="RP_L: week 51 vs 50")
+
+        # All wear plates
+        plot_areas_comparison(dsWP_LB, dsWP_LO, dsWP_RB, dsWP_RO, title="Wear Plates")
+    """
+    fig = go.Figure()
+    for item in items:
+        if hasattr(item, 'area_results_df'):
+            name = item.name
+            df = item.area_results_df
+        elif isinstance(item, tuple) and len(item) == 2:
+            name, df = item
+        else:
+            continue
+        if df is None or (hasattr(df, 'empty') and df.empty):
+            continue
+        trace_color = color_map.get(name) if color_map else None
+        fig.add_trace(go.Scatter(
+            x=df['Z'],
+            y=df['Area below line'],
+            mode='lines+markers',
+            name=name,
+            **(dict(line=dict(color=trace_color), marker=dict(color=trace_color)) if trace_color else {}),
+        ))
+    fig.update_layout(
+        title=title,
+        xaxis_title="Z Coordinate",
+        yaxis_title="Area below line",
+        hovermode='x unified',
+        width=fig_width,
+    )
+    html_str = fig.to_html(full_html=False, include_plotlyjs='cdn')
+    try:
+        ip = get_ipython()
+        ip.display_pub.publish({'text/html': html_str, 'text/plain': ''}, {})
+    except Exception:
+        ipy_display(HTML(html_str))
+    return fig

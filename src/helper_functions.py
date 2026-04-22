@@ -160,17 +160,13 @@ def _displace_profiles(profiles: dict, axis: str, value: float):
     - selected_names: List of profiles to displace. If None, all profiles will be displaced.
     """
 
-    for profile in profiles:
-        if profile in profiles:
-            df = profiles[profile]
-            if axis in df.columns:
-                df[axis] += value
-                profiles[profile] = df
-                logger.info(f"Profile {profile} displaced along {axis}-axis by {value}.")
-            else:
-                logger.warning(f"Invalid axis: {axis}. Column not found in profile {profile}.")
+    for profile, df in profiles.items():
+        if axis in df.columns:
+            df[axis] += value
+            profiles[profile] = df
+            logger.info(f"Profile {profile} displaced along {axis}-axis by {value}.")
         else:
-            logger.warning(f"Profile {profile} not found.")
+            logger.warning(f"Invalid axis: {axis}. Column not found in profile {profile}.")
 
 
 def _apply_rotation(df, angle_deg):
@@ -464,19 +460,6 @@ def displace_df(df, offset, axis):
         df[axis] += offset
         return df
 
-
-def _calculate_z_limits(df):
-    """
-    Calculate and store information about the XY profiles along the Z axis.
-    """
-    if df.empty:
-        return "Dataset is empty."
-
-    z_values = np.sort(df['z'].unique())
-    info = (f"There are {z_values.size} XY profiles along the Z coordinate. "
-            f"The Z range is [{z_values.min()}, {z_values.max()}].")
-    print(info)
-    return z_values
 
 
 def _read_from_txt(filepath: str, column_names: list) -> pd.DataFrame:

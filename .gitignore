@@ -1,2 +1,7 @@
 /data/
 /logs/
+/.claude
+/.idea
+/.pytest_cache
+/__pycache__/
+/.ipynb_checkpoints/
